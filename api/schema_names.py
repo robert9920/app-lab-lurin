@@ -1,4 +1,4 @@
-"""Explicit PostgreSQL esquema 9 → stable HTTP/domain field mapping. SQL itself uses Spanish names."""
+"""Explicit PostgreSQL → stable HTTP/domain field mapping. SQL itself uses Spanish names."""
 
 TABLE_NAMES = {
     "organizations": "empresas",
@@ -12,6 +12,9 @@ TABLE_NAMES = {
     "sessions": "sesiones",
     "rate_limits": "limites_intentos",
     "schema_migrations": "migraciones_esquema",
+    "quote_rules": "reglas_cotizacion",
+    "quotes": "cotizaciones",
+    "quote_revisions": "revisiones_cotizacion",
 }
 FIELD_NAMES = {
     "name": "nombre",
@@ -19,6 +22,7 @@ FIELD_NAMES = {
     "active": "activo",
     "is_internal": "es_interna",
     "phone": "num_telefono",
+    "job_title": "cargo",
     "organization_id": "empresa_id",
     "email": "correo",
     "password_hash": "hash_contrasena",
@@ -29,6 +33,11 @@ FIELD_NAMES = {
     "method": "metodo",
     "category": "categoria",
     "price": "precio",
+    "min_days": "dias_minimos",
+    "max_days": "dias_maximos",
+    "reference_mass_kg": "masa_referencia_kg",
+    "floor_price": "precio_piso",
+    "service_code": "codigo_servicio",
     "created_by": "creado_por",
     "status": "estado_solicitud",
     "request_status": "estado_general",

@@ -1,0 +1,1209 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import {
+  Button,
+  Empty,
+  ErrorBox,
+  Field,
+  Loading,
+  PageHead,
+} from "../components/ui";
+import SearchSelect from "../components/SearchSelect";
+import { api, fetchPdf, messageOf } from "../services/api";
+import useErrorNotice from "../hooks/useErrorNotice";
+
+const url = "/quotes";
+const dollars = new Intl.NumberFormat("es-PE", {
+  style: "currency",
+  currency: "USD",
+  currencyDisplay: "code",
+});
+const money = (amount) => dollars.format(Number(amount));
+const dateLabel = (day) =>
+  day ? day.slice(0, 10).split("-").reverse().join("/") : "—";
+const nameForPdf = (code, revision) => code + "-R" + revision + ".pdf";
+const pdfPath = (id, document) =>
+  url + "/" + id + "/revisions/" + document + "/download";
+
+function useQuoteData(path, params, setError) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const abort = new AbortController();
+    setLoading(true);
+    setData(null);
+    setError("");
+    api
+      .get(path, { params: JSON.parse(params), signal: abort.signal })
+      .then(({ data: result }) => setData(result))
+      .catch((error) => {
+        if (!abort.signal.aborted) setError(messageOf(error));
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setLoading(false);
+      });
+    return () => abort.abort();
+  }, [path, params, setError]);
+  return { data, loading };
+}
+
+function Panels({ children }) {
+  return <div className="quote-panels">{children}</div>;
+}
+
+function History() {
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [error, setError] = useErrorNotice();
+  const { data, loading } = useQuoteData(
+    url,
+    JSON.stringify({ q: search, page, limit: 30 }),
+    setError,
+  );
+  async function download(row) {
+    try {
+      await fetchPdf(
+        pdfPath(row.id, row.document_id),
+        nameForPdf(row.code, row.revision),
+      );
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }
+  return (
+    <>
+      <PageHead title="Cotizaciones">
+        <div className="quote-actions">
+          <Link className="btn" to="rules">
+            Reglas
+          </Link>
+          <Link className="btn primary" to="new">
+            Nueva cotización
+          </Link>
+        </div>
+      </PageHead>
+      <section className="card form-card">
+        <form
+          className="quote-search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setPage(1);
+            setSearch(query);
+          }}
+        >
+          <Field label="Buscar cotización">
+            <input
+              value={query}
+              maxLength={150}
+              placeholder="Número, solicitud o cliente"
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </Field>
+          <Button type="submit">Buscar</Button>
+          {search && (
+            <Button
+              onClick={() => {
+                setQuery("");
+                setSearch("");
+                setPage(1);
+              }}
+            >
+              Limpiar
+            </Button>
+          )}
+        </form>
+        <ErrorBox>{error}</ErrorBox>
+        {loading ? (
+          <Loading>Cargando cotizaciones…</Loading>
+        ) : (
+          data &&
+          (data.items.length ? (
+            <>
+              <div className="table-scroll rounded-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Cotización</th>
+                      <th>Cliente</th>
+                      <th>Origen</th>
+                      <th>Emisión</th>
+                      <th>Total</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.items.map((row) => (
+                      <tr key={row.id}>
+                        <td>
+                          <strong>{row.code}</strong>
+                          <small className="block">Rev. {row.revision}</small>
+                        </td>
+                        <td>{row.customer}</td>
+                        <td>{row.request_code || "Directa"}</td>
+                        <td>{dateLabel(row.issue_date)}</td>
+                        <td>{money(row.total)}</td>
+                        <td>
+                          <div className="quote-actions">
+                            <Link className="btn" to={row.id}>
+                              Ver historial
+                            </Link>
+                            <Button onClick={() => download(row)}>
+                              Descargar PDF
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="pagination">
+                <span>
+                  {data.total} cotizaciones · Página {page}
+                </span>
+                <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                  Anterior
+                </Button>
+                <Button
+                  disabled={page * data.limit >= data.total}
+                  onClick={() => setPage(page + 1)}
+                >
+                  Siguiente
+                </Button>
+              </div>
+            </>
+          ) : (
+            <Empty>No hay cotizaciones para esta búsqueda.</Empty>
+          ))
+        )}
+      </section>
+    </>
+  );
+}
+
+function Detail() {
+  const { id } = useParams();
+  const [error, setError] = useErrorNotice();
+  const { data, loading } = useQuoteData(url + "/" + id, "{}", setError);
+  async function download(row) {
+    try {
+      await fetchPdf(pdfPath(id, row.id), nameForPdf(data.code, row.revision));
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }
+  return (
+    <>
+      <Link to={url} className="back-link">
+        ← Cotizaciones
+      </Link>
+      <PageHead title={data?.code || "Historial de cotización"}>
+        {data?.latest && data.can_revise && (
+          <Link className="btn primary" to="revise">
+            Nueva revisión
+          </Link>
+        )}
+      </PageHead>
+      <ErrorBox>{error}</ErrorBox>
+      {loading ? (
+        <Loading>Cargando revisiones…</Loading>
+      ) : (
+        data && (
+          <Panels>
+            <section className="card form-card">
+              <h2>Revisiones emitidas</h2>
+              <div className="table-scroll rounded-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Revisión</th>
+                      <th>Cliente</th>
+                      <th>Fecha de emisión</th>
+                      <th>Emitió</th>
+                      <th>Total</th>
+                      <th>PDF</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.revisions.map((row) => (
+                      <tr key={row.id}>
+                        <td>R{row.revision}</td>
+                        <td>{row.customer}</td>
+                        <td>{dateLabel(row.issue_date)}</td>
+                        <td>{row.issuer_name}</td>
+                        <td>{money(row.total)}</td>
+                        <td>
+                          <Button onClick={() => download(row)}>
+                            Descargar PDF
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            {data.latest?.exception_reason && (
+              <section className="card form-card">
+                <h2>Motivo de excepción de la última revisión</h2>
+                <p className="comment-text">{data.latest.exception_reason}</p>
+              </section>
+            )}
+          </Panels>
+        )
+      )}
+    </>
+  );
+}
+
+const rulesFields = [
+  ["vigencia_dias", "Vigencia de la oferta (días calendario)", "int"],
+  ["pago_dias", "Pago del saldo (días calendario)", "int"],
+  ["custodia_dias", "Custodia de muestras (días calendario)", "int"],
+  ["igv", "IGV (%)", "percent"],
+  ["anticipo", "Anticipo (%)", "percent"],
+  ["descuento_maximo", "Descuento máximo sin aprobación (%)", "percent"],
+  ["dias_muestra_adicional", "Días por muestra adicional", "decimal"],
+  ["margen_externo", "Margen sobre el costo del proveedor (%)", "percent"],
+  ["muestras_preparacion", "Muestras por servicio de preparación", "int"],
+  ["muestras_eliminacion", "Muestras por servicio de eliminación", "int"],
+  ["prefijo", "Prefijo del correlativo", "text"],
+  ["ultimo_correlativo", "Último correlativo emitido", "int"],
+  ["version_tarifario", "Versión del tarifario", "text"],
+];
+const fractionText = (value) => (Number(value) / 100).toFixed(4);
+const percentage = (value) => String(Number((Number(value) * 100).toFixed(2)));
+
+function Rules() {
+  const [error, setError] = useErrorNotice();
+  const { data, loading } = useQuoteData(url + "/rules", "{}", setError);
+  if (loading) return <Loading>Cargando reglas…</Loading>;
+  return (
+    <>
+      <Link to={url} className="back-link">
+        ← Cotizaciones
+      </Link>
+      <PageHead
+        title="Reglas de cotización"
+        description="Se aplican a las próximas emisiones."
+      />
+      <ErrorBox>{error}</ErrorBox>
+      {data && <RulesForm data={data} />}
+    </>
+  );
+}
+
+function editableRules(data) {
+  return {
+    ...Object.fromEntries(
+      rulesFields.map(([k, , type]) => [
+        k,
+        type === "percent" ? percentage(data[k]) : String(data[k]),
+      ]),
+    ),
+    version: data.version,
+    numeracion_confirmada: data.numeracion_confirmada,
+  };
+}
+
+function RulesForm({ data }) {
+  const [form, setForm] = useState(() => editableRules(data));
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useErrorNotice();
+  function change(key, value) {
+    setSaved(false);
+    setForm((f) => ({
+      ...f,
+      [key]: value,
+      ...(["prefijo", "ultimo_correlativo"].includes(key)
+        ? { numeracion_confirmada: false }
+        : {}),
+    }));
+  }
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const payload = { ...form };
+      for (const [k, , type] of rulesFields) {
+        if (type === "percent") payload[k] = fractionText(form[k]);
+        if (type === "int") payload[k] = Number(form[k]);
+      }
+      const response = await api.put(url + "/rules", payload);
+      setForm(editableRules(response.data));
+      setSaved(true);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="card form-card" onSubmit={save}>
+      <ErrorBox>{error}</ErrorBox>
+      <div className="quote-fields">
+        {rulesFields.map(([k, label, type]) => (
+          <Field label={label} key={k}>
+            <input
+              required
+              type={type === "text" ? "text" : "number"}
+              value={form[k]}
+              min={type === "text" ? undefined : "0"}
+              step={type === "int" ? "1" : "0.01"}
+              maxLength={type === "text" ? 60 : undefined}
+              onChange={(e) =>
+                change(
+                  k,
+                  k === "prefijo"
+                    ? e.target.value.toUpperCase()
+                    : e.target.value,
+                )
+              }
+            />
+          </Field>
+        ))}
+      </div>
+      <label className="check-label">
+        <input
+          type="checkbox"
+          checked={form.numeracion_confirmada}
+          onChange={(e) => change("numeracion_confirmada", e.target.checked)}
+        />
+        Jefatura confirmó el prefijo y el último número emitido.
+      </label>
+      <div className="form-actions">
+        {saved && <span role="status">Reglas guardadas.</span>}
+        <Button variant="primary" type="submit" busy={busy}>
+          Guardar reglas
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function NewQuote() {
+  const [mode, setMode] = useState("direct");
+  const [request, setRequest] = useState("");
+  const [prepared, setPrepared] = useState(null);
+  const [catalog, setCatalog] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useErrorNotice();
+  async function prepare() {
+    setBusy(true);
+    try {
+      const [prepared, tariff] = await Promise.all([
+        api.get(url + "/prepare", {
+          params: mode === "request" ? { request_id: request } : {},
+        }),
+        api.get(url + "/catalog"),
+      ]);
+      setPrepared(prepared.data);
+      setCatalog(tariff.data);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (prepared) return <Editor prepared={prepared} catalog={catalog} />;
+  return (
+    <>
+      <Link to={url} className="back-link">
+        ← Cotizaciones
+      </Link>
+      <PageHead title="Nueva cotización" />
+      <section className="card form-card">
+        <ErrorBox>{error}</ErrorBox>
+        <div className="quote-fields">
+          <Field label="Origen">
+            <select
+              value={mode}
+              onChange={(e) => setMode(e.target.value)}
+              disabled={busy}
+            >
+              <option value="direct">Cotización directa</option>
+              <option value="request">Desde una solicitud</option>
+            </select>
+          </Field>
+          {mode === "request" && (
+            <Field label="Solicitud con ensayos aprobados">
+              <SearchSelect
+                value={request}
+                onChange={setRequest}
+                remote="/quotes/requests?scope=quotes"
+                placeholder="Buscar por código, empresa o proyecto"
+                disabled={busy}
+              />
+            </Field>
+          )}
+        </div>
+        <div className="form-actions">
+          <Button
+            variant="primary"
+            busy={busy}
+            disabled={mode === "request" && !request}
+            onClick={prepare}
+          >
+            Continuar
+          </Button>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Revise() {
+  const { id } = useParams();
+  const [editor, setEditor] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useErrorNotice();
+  useEffect(() => {
+    const abort = new AbortController();
+    const options = { signal: abort.signal };
+    async function load() {
+      try {
+        const { data: quote } = await api.get(url + "/" + id, options);
+        const [prepared, tariff] = await Promise.all([
+          api.get(url + "/prepare", {
+            ...options,
+            params: { request_id: quote.request_id },
+          }),
+          api.get(url + "/catalog", options),
+        ]);
+        if (abort.signal.aborted) return;
+        const old = quote.latest.input;
+        const approved = new Set(
+          prepared.data.approved_groups.flatMap((group) =>
+            group.tasks.map((t) => t.id),
+          ),
+        );
+        const allowedCatalog = new Set(
+          tariff.data
+            .filter((x) => !quote.request_id || x.service_code)
+            .map((x) => x.id),
+        );
+        const lines = old.lines.flatMap((line) => {
+          if (line.source === "CATALOG")
+            return allowedCatalog.has(line.catalog_id) ? [line] : [];
+          if (line.source !== "APPROVED") return [line];
+          const task_ids = line.task_ids.filter((tid) => approved.has(tid));
+          return task_ids.length ? [{ ...line, task_ids }] : [];
+        });
+        setEditor({
+          catalog: tariff.data,
+          prepared: {
+            ...prepared.data,
+            quote_id: quote.id,
+            quote_code: quote.code,
+            previous_revision: quote.latest_revision,
+            header: {
+              ...old.header,
+              issue_date: prepared.data.header.issue_date,
+              sample_count: quote.request_id ? null : old.header.sample_count,
+              prepared_by: prepared.data.header.prepared_by,
+            },
+            lines,
+          },
+        });
+      } catch (e) {
+        if (!abort.signal.aborted) setError(messageOf(e));
+      } finally {
+        if (!abort.signal.aborted) setLoading(false);
+      }
+    }
+    load();
+    return () => abort.abort();
+  }, [id, setError]);
+  if (loading) return <Loading>Cargando datos de la revisión…</Loading>;
+  if (!editor)
+    return (
+      <>
+        <Link to={url + "/" + id} className="back-link">
+          ← Historial
+        </Link>
+        <ErrorBox>{error}</ErrorBox>
+      </>
+    );
+  return <Editor {...editor} />;
+}
+
+const headerFields = [
+  ["customer", "Cliente", "text", 200],
+  ["tax_id", "RUC del cliente", "text", 30],
+  ["contact", "Atención", "text", 200],
+  ["job_title", "Cargo", "text", 150],
+  ["email", "Correo", "email", 254],
+  ["reference", "Proyecto / referencia", "text", 250],
+  ["customer_request", "Solicitud del cliente", "text", 150],
+  ["prepared_by", "Elaborado por", "text", 200],
+  ["approved_by", "Aprobado por", "text", 200],
+  ["issue_date", "Fecha de emisión", "date"],
+];
+const localLine = (input) => ({ ...input, key: crypto.randomUUID() });
+function editableLine(line) {
+  return localLine({
+    ...line,
+    discount_pct: percentage(line.discount || 0),
+    task_ids: line.task_ids || [],
+  });
+}
+
+function quotePayload(prepared, header, lines) {
+  return {
+    request_id: prepared.request_id,
+    quote_id: prepared.quote_id,
+    previous_revision: prepared.previous_revision,
+    header: {
+      ...header,
+      sample_count: header.sample_count ? Number(header.sample_count) : null,
+      declared_days: header.declared_days ? Number(header.declared_days) : null,
+      mass_per_sample: header.mass_per_sample || null,
+    },
+    lines: lines.map((line) => ({
+      source: line.source,
+      discount: fractionText(line.discount_pct),
+      ...(line.source === "APPROVED"
+        ? { catalog_id: line.catalog_id, task_ids: line.task_ids }
+        : { quantity: line.quantity ? Number(line.quantity) : null }),
+      ...(line.source === "CATALOG" ? { catalog_id: line.catalog_id } : {}),
+      ...(line.source === "EXT"
+        ? {
+            description: line.description,
+            method: line.method,
+            supplier_cost: line.supplier_cost || null,
+            max_days: line.max_days || null,
+          }
+        : {}),
+    })),
+  };
+}
+
+function Editor({ prepared, catalog }) {
+  const navigate = useNavigate();
+  const [header, setHeader] = useState(prepared.header);
+  const [lines, setLines] = useState(() => prepared.lines.map(editableLine));
+  const [item, setItem] = useState("");
+  const [view, setView] = useState(null);
+  const [reason, setReason] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useErrorNotice();
+  const attempt = useRef(null);
+  const issuing = useRef(false);
+  const linked = !!prepared.request_id;
+  const index = new Map(catalog.map((entry) => [entry.id, entry]));
+  const samples = new Set(
+    prepared.approved_groups.flatMap((group) =>
+      group.tasks
+        .filter((task) => lines.some((line) => line.task_ids.includes(task.id)))
+        .map((task) => task.sample_id),
+    ),
+  );
+
+  function invalidate() {
+    setView(null);
+    attempt.current = null;
+    setConfirmed(false);
+    setNotice("");
+  }
+  function changeHeader(key, value) {
+    invalidate();
+    setHeader((h) => ({ ...h, [key]: value }));
+  }
+  function changeLine(key, field, value) {
+    invalidate();
+    setLines((old) =>
+      old.map((line) =>
+        line.key === key ? { ...line, [field]: value } : line,
+      ),
+    );
+  }
+  function changeGroup(group, task, checked) {
+    invalidate();
+    setLines((old) => {
+      const existing = old.find(
+        (line) =>
+          line.source === "APPROVED" && line.catalog_id === group.catalog_id,
+      );
+      const ids =
+        (task
+          ? checked
+            ? [...(existing?.task_ids || []), task.id]
+            : existing?.task_ids.filter((x) => x !== task.id)
+          : checked
+            ? group.tasks.map((t) => t.id)
+            : []) || [];
+      if (!ids.length) return old.filter((line) => line !== existing);
+      if (existing)
+        return old.map((line) =>
+          line === existing ? { ...line, task_ids: ids } : line,
+        );
+      return [
+        ...old,
+        editableLine({
+          source: "APPROVED",
+          catalog_id: group.catalog_id,
+          task_ids: ids,
+        }),
+      ];
+    });
+  }
+  function addCatalog() {
+    if (!item) return;
+    invalidate();
+    const entry = index.get(item);
+    const suggestion = view?.service_suggestions[entry.service_code];
+    setLines((old) => [
+      ...old,
+      editableLine({
+        source: "CATALOG",
+        catalog_id: item,
+        quantity: suggestion || 1,
+      }),
+    ]);
+    setItem("");
+  }
+  async function calculate(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy("calculate");
+    setView(null);
+    attempt.current = null;
+    setError("");
+    setNotice("");
+    setConfirmed(false);
+    try {
+      const input = quotePayload(prepared, header, lines);
+      const { data } = await api.post(url + "/calculate", input);
+      setView(data);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy("");
+    }
+  }
+  async function issue() {
+    if (busy || !view || issuing.current) return;
+    const retry = attempt.current;
+    const payload = retry || {
+      ...quotePayload(prepared, header, lines),
+      calculation_token: view.calculation_token,
+      idempotency_key: crypto.randomUUID(),
+      exception_confirmed: view.needs_exception && confirmed,
+      exception_reason: view.needs_exception ? reason : "",
+    };
+    attempt.current = payload;
+    issuing.current = true;
+    setBusy("issue");
+    setError("");
+    setNotice("");
+    try {
+      const { data } = await api.post(url + "/issue", payload);
+      navigate(url + "/" + data.quote_id, { replace: true });
+    } catch (e) {
+      setError(messageOf(e));
+      if (e.response?.status === 409) invalidate();
+      else if (e.response?.status === 400) attempt.current = null;
+      else
+        setNotice(
+          "Puedes reintentar la misma emisión. Si ya quedó registrada, se recuperará su revisión.",
+        );
+    } finally {
+      issuing.current = false;
+      setBusy("");
+    }
+  }
+  const options = catalog
+    .filter(
+      (entry) =>
+        (!linked || entry.service_code) &&
+        !lines.some(
+          (line) => line.source === "CATALOG" && line.catalog_id === entry.id,
+        ),
+    )
+    .map((entry) => ({ ...entry, code: entry.service_code || entry.code }));
+  return (
+    <>
+      <Link
+        to={prepared.quote_id ? url + "/" + prepared.quote_id : url}
+        className="back-link"
+      >
+        ← Cotizaciones
+      </Link>
+      <PageHead
+        title={prepared.quote_code || "Preparar cotización"}
+        description={
+          linked ? "Solicitud " + prepared.request_code : "Cotización directa"
+        }
+      />
+      <form onSubmit={calculate}>
+        <Panels>
+          <section className="card form-card">
+            <div className="quote-section-head">
+              <h2>Datos de la cotización</h2>
+              <span>Rev. {prepared.previous_revision + 1}</span>
+            </div>
+            <div className="quote-fields">
+              {headerFields.map(([k, label, type, limit]) => (
+                <Field label={label} key={k}>
+                  <input
+                    type={type}
+                    value={header[k] ?? ""}
+                    maxLength={limit}
+                    required={k === "issue_date"}
+                    disabled={!!busy}
+                    onChange={(e) => changeHeader(k, e.target.value)}
+                  />
+                </Field>
+              ))}
+              <Field label="Vigencia hasta">
+                <input value={dateLabel(view?.valid_until)} readOnly />
+              </Field>
+            </div>
+          </section>
+          {linked && (
+            <section className="card form-card">
+              <div className="quote-section-head">
+                <h2>Ensayos aprobados</h2>
+                <span>
+                  {samples.size}{" "}
+                  {samples.size === 1
+                    ? "muestra seleccionada"
+                    : "muestras seleccionadas"}
+                </span>
+              </div>
+              <div className="quote-groups">
+                {prepared.approved_groups.map((group) => {
+                  const line = lines.find(
+                    (line) =>
+                      line.source === "APPROVED" &&
+                      line.catalog_id === group.catalog_id,
+                  );
+                  return (
+                    <details key={group.catalog_id}>
+                      <summary>
+                        {group.code} · {group.name}{" "}
+                        <strong>
+                          {line?.task_ids.length || 0}/{group.tasks.length}
+                        </strong>
+                      </summary>
+                      <div className="quote-group-options">
+                        <label className="check-label">
+                          <input
+                            type="checkbox"
+                            checked={
+                              line?.task_ids.length === group.tasks.length
+                            }
+                            disabled={!!busy}
+                            onChange={(e) =>
+                              changeGroup(group, null, e.target.checked)
+                            }
+                          />{" "}
+                          Seleccionar todas
+                        </label>
+                        {group.tasks.map((task) => (
+                          <label className="check-label" key={task.id}>
+                            <input
+                              type="checkbox"
+                              checked={!!line?.task_ids.includes(task.id)}
+                              disabled={!!busy}
+                              onChange={(e) =>
+                                changeGroup(group, task, e.target.checked)
+                              }
+                            />{" "}
+                            {task.sample_code || "Muestra sin código"}
+                          </label>
+                        ))}
+                      </div>
+                    </details>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+          <section className="card form-card">
+            <div className="quote-section-head">
+              <h2>Partidas</h2>
+              <span>USD</span>
+            </div>
+            <div className="quote-search">
+              <Field
+                label={linked ? "Añadir servicio" : "Añadir ensayo o servicio"}
+              >
+                <SearchSelect
+                  options={options}
+                  value={item}
+                  onChange={setItem}
+                  disabled={!!busy}
+                  placeholder="Buscar en el tarifario"
+                />
+              </Field>
+              <Button
+                onClick={addCatalog}
+                disabled={!item || !!busy || lines.length >= 100}
+              >
+                Añadir al detalle
+              </Button>
+              {!linked && (
+                <Button
+                  disabled={!!busy || lines.length >= 100}
+                  onClick={() => {
+                    invalidate();
+                    setLines((old) => [
+                      ...old,
+                      editableLine({
+                        source: "EXT",
+                        quantity: 1,
+                        description: "",
+                        method: "",
+                      }),
+                    ]);
+                  }}
+                >
+                  Añadir tercerizado (EXT)
+                </Button>
+              )}
+            </div>
+            {lines.length ? (
+              <div className="table-scroll rounded-table quote-lines">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Ensayo o servicio</th>
+                      <th>Cantidad</th>
+                      <th>Descuento (%)</th>
+                      <th>Precio unitario</th>
+                      <th>Importe</th>
+                      <th>Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((line, i) => {
+                      const entry =
+                        index.get(line.catalog_id) ||
+                        prepared.approved_groups.find(
+                          (g) => g.catalog_id === line.catalog_id,
+                        );
+                      const result = view?.lines[i];
+                      return (
+                        <tr key={line.key}>
+                          <td>
+                            {line.source === "EXT" ? (
+                              <div className="quote-ext">
+                                <strong>EXT · Tercerizado</strong>
+                                {[
+                                  ["description", "Descripción", "text", 600],
+                                  ["method", "Método", "text", 200],
+                                  [
+                                    "supplier_cost",
+                                    "Costo proveedor (USD)",
+                                    "number",
+                                  ],
+                                  ["max_days", "Plazo máximo (días)", "number"],
+                                ].map(([key, label, type, max]) => (
+                                  <Field key={key} label={label}>
+                                    <input
+                                      type={type}
+                                      maxLength={max}
+                                      required={key !== "max_days"}
+                                      min={
+                                        type === "number" ? "0.01" : undefined
+                                      }
+                                      step={
+                                        type === "number" ? "0.01" : undefined
+                                      }
+                                      value={line[key] ?? ""}
+                                      disabled={!!busy}
+                                      onChange={(e) =>
+                                        changeLine(
+                                          line.key,
+                                          key,
+                                          e.target.value,
+                                        )
+                                      }
+                                    />
+                                  </Field>
+                                ))}
+                              </div>
+                            ) : (
+                              <>
+                                <strong>{entry?.name}</strong>
+                                <small className="block">
+                                  {entry?.service_code || entry?.code}
+                                  {entry?.method ? " · " + entry.method : ""}
+                                </small>
+                              </>
+                            )}
+                          </td>
+                          <td>
+                            {line.source === "APPROVED" ? (
+                              line.task_ids.length
+                            ) : (
+                              <input
+                                aria-label={"Cantidad partida " + (i + 1)}
+                                type="number"
+                                min="1"
+                                max="100000"
+                                step="1"
+                                required
+                                value={line.quantity ?? ""}
+                                disabled={!!busy}
+                                onChange={(e) =>
+                                  changeLine(
+                                    line.key,
+                                    "quantity",
+                                    e.target.value,
+                                  )
+                                }
+                              />
+                            )}
+                          </td>
+                          <td>
+                            <input
+                              aria-label={"Descuento partida " + (i + 1)}
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.01"
+                              value={line.discount_pct}
+                              disabled={!!busy}
+                              onChange={(e) =>
+                                changeLine(
+                                  line.key,
+                                  "discount_pct",
+                                  e.target.value,
+                                )
+                              }
+                            />
+                          </td>
+                          <td>{result ? money(result.unit_price) : "—"}</td>
+                          <td>
+                            {result ? money(result.amount) : "—"}
+                            {result?.warnings.map((warning) => (
+                              <strong
+                                className="quote-warning block"
+                                key={warning}
+                              >
+                                {warning}
+                              </strong>
+                            ))}
+                          </td>
+                          <td>
+                            <Button
+                              aria-label={"Quitar partida " + (i + 1)}
+                              disabled={!!busy}
+                              onClick={() => {
+                                invalidate();
+                                setLines((old) =>
+                                  old.filter((x) => x.key !== line.key),
+                                );
+                              }}
+                            >
+                              Quitar
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Empty>Añade al menos una partida.</Empty>
+            )}
+          </section>
+          <section className="card form-card">
+            <div className="quote-section-head">
+              <h2>Muestras y plazo</h2>
+            </div>
+            <div className="quote-fields">
+              <Field label="N° de muestras">
+                <input
+                  type="number"
+                  min="1"
+                  max="1000"
+                  step="1"
+                  placeholder={
+                    linked && samples.size ? String(samples.size) : ""
+                  }
+                  value={header.sample_count ?? ""}
+                  disabled={!!busy}
+                  onChange={(e) => changeHeader("sample_count", e.target.value)}
+                />
+              </Field>
+              <Field label="Masa mínima seca por muestra (kg)">
+                <input
+                  type="number"
+                  min="0.1"
+                  max="100000"
+                  step="0.1"
+                  value={header.mass_per_sample ?? ""}
+                  disabled={!!busy}
+                  onChange={(e) =>
+                    changeHeader("mass_per_sample", e.target.value)
+                  }
+                />
+              </Field>
+              <Field label="Plazo declarado al cliente (días hábiles)">
+                <input
+                  type="number"
+                  min="1"
+                  max="100000"
+                  step="1"
+                  placeholder={
+                    view?.estimated_days == null
+                      ? "Se sugiere al calcular"
+                      : String(view.estimated_days)
+                  }
+                  value={header.declared_days ?? ""}
+                  disabled={!!busy}
+                  onChange={(e) =>
+                    changeHeader("declared_days", e.target.value)
+                  }
+                />
+              </Field>
+            </div>
+            {view && (
+              <dl className="quote-summary">
+                <div>
+                  <dt>Plazo calculado</dt>
+                  <dd>
+                    {view.estimated_days == null
+                      ? "—"
+                      : view.estimated_days + " días hábiles"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Masa total a remitir</dt>
+                  <dd>
+                    {view.total_mass == null ? "—" : view.total_mass + " kg"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Masa de referencia, suma</dt>
+                  <dd>{view.reference_mass_sum ?? "—"} kg</dd>
+                </div>
+                <div>
+                  <dt>Masa de referencia, mayor ensayo</dt>
+                  <dd>{view.reference_mass_max ?? "—"} kg</dd>
+                </div>
+                {Object.entries(view.service_suggestions).map(
+                  ([code, count]) =>
+                    count != null && (
+                      <div key={code}>
+                        <dt>
+                          {code === "SER-002"
+                            ? "Servicios de preparación sugeridos"
+                            : "Servicios de eliminación sugeridos"}
+                        </dt>
+                        <dd>{count}</dd>
+                      </div>
+                    ),
+                )}
+              </dl>
+            )}
+          </section>
+          <section className="card form-card">
+            <div className="quote-section-head">
+              <h2>Totales y emisión</h2>
+            </div>
+            <ErrorBox>{error}</ErrorBox>
+            {notice && <p role="status">{notice}</p>}
+            {view && (
+              <>
+                <dl className="quote-summary">
+                  {[
+                    ["subtotal_assays", "Subtotal ensayos"],
+                    ["subtotal_services", "Subtotal servicios"],
+                    ["subtotal", "Subtotal sin IGV"],
+                    ["tax", "IGV"],
+                    ["total", "Total a pagar"],
+                  ].map(([key, label]) => (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd>{money(view[key])}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {!!view.missing.length && (
+                  <p className="quote-warning">
+                    Falta completar {view.missing.join(", ")}.
+                  </p>
+                )}
+                {!view.numeration_confirmed && (
+                  <p>
+                    Valida la numeración en{" "}
+                    <Link to={url + "/rules"}>Reglas</Link>.
+                  </p>
+                )}
+                {view.needs_exception && (
+                  <div className="quote-exception">
+                    <Field label="Motivo de la excepción de precio">
+                      <textarea
+                        maxLength={2000}
+                        value={reason}
+                        disabled={!!busy}
+                        onChange={(e) => {
+                          setReason(e.target.value);
+                          attempt.current = null;
+                        }}
+                      />
+                    </Field>
+                    <label className="check-label">
+                      <input
+                        type="checkbox"
+                        checked={confirmed}
+                        disabled={!!busy}
+                        onChange={(e) => setConfirmed(e.target.checked)}
+                      />
+                      Confirmo la excepción de descuento o precio piso.
+                    </label>
+                  </div>
+                )}
+              </>
+            )}
+            <div className="form-actions">
+              <Button
+                type="submit"
+                busy={busy === "calculate"}
+                disabled={!!busy}
+              >
+                Calcular
+              </Button>
+              <Button
+                variant="primary"
+                busy={busy === "issue"}
+                disabled={
+                  !!busy ||
+                  !view ||
+                  view.missing.length > 0 ||
+                  !view.numeration_confirmed ||
+                  (view.needs_exception && (!reason.trim() || !confirmed))
+                }
+                onClick={issue}
+              >
+                Emitir PDF
+              </Button>
+            </div>
+          </section>
+        </Panels>
+      </form>
+    </>
+  );
+}
+
+export default function QuotesPage() {
+  return (
+    <Routes>
+      <Route index element={<History />} />
+      <Route path="rules" element={<Rules />} />
+      <Route path="new" element={<NewQuote />} />
+      <Route path=":id" element={<Detail />} />
+      <Route path=":id/revise" element={<Revise />} />
+    </Routes>
+  );
+}

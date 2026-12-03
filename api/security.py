@@ -3,12 +3,13 @@ import hmac
 import secrets
 from datetime import datetime, timezone
 from http.cookies import SimpleCookie
+from math import ceil
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
 from config import settings
-from database import engine, execute, one
+from database import execute, limiter_engine, one
 from errors import AppError
 
 hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=1)
@@ -122,6 +123,7 @@ def session(db, req):
         origin_check(req)
         if not hmac.compare_digest(req.headers.get("x-csrf-token", ""), csrf_for(token)):
             raise AppError(403, "Protección CSRF: recarga la página.")
+    rate_limit(f"api:{user['id']}", maximum=120, minutes=1)
     execute(db, "UPDATE sesiones SET ultimo_acceso=now() WHERE hash_token=:hash", hash=digest(token))
     return user
 
@@ -156,15 +158,27 @@ def request_access(db, user, rid, version=None, allow_closed=False):
 
 def rate_limit(key, maximum=10, minutes=15):
     # Transacción separada: un intento fallido también consume el límite.
-    with engine().begin() as conn:
+    with limiter_engine().begin() as conn:
         hit = one(
             conn,
-            "INSERT INTO limites_intentos(clave_limite) VALUES(:key)\n            ON CONFLICT(clave_limite) DO UPDATE SET\n            numero_intentos=CASE WHEN limites_intentos.inicio_ventana<now()-make_interval(mins=>:mins) THEN 1 ELSE limites_intentos.numero_intentos+1 END,\n            inicio_ventana=CASE WHEN limites_intentos.inicio_ventana<now()-make_interval(mins=>:mins) THEN now() ELSE limites_intentos.inicio_ventana END\n            RETURNING numero_intentos",
+            """INSERT INTO limites_intentos(clave_limite) VALUES(:key)
+            ON CONFLICT(clave_limite) DO UPDATE SET
+            numero_intentos=CASE WHEN limites_intentos.inicio_ventana<=now()-make_interval(mins=>:mins)
+                THEN 1 ELSE least(limites_intentos.numero_intentos+1,:cap) END,
+            inicio_ventana=CASE WHEN limites_intentos.inicio_ventana<=now()-make_interval(mins=>:mins)
+                THEN now() ELSE limites_intentos.inicio_ventana END
+            RETURNING numero_intentos,
+                extract(epoch FROM inicio_ventana+make_interval(mins=>:mins)-now()) retry_after""",
             key=digest(key),
             mins=minutes,
+            cap=maximum + 1,
         )
     if hit["count"] > maximum:
-        raise AppError(429, "Demasiados intentos. Espera unos minutos.")
+        raise AppError(
+            429,
+            "Demasiadas solicitudes. Intenta nuevamente en unos momentos.",
+            {"Retry-After": str(max(1, ceil(hit["retry_after"])))},
+        )
 
 
 def verify_password(encoded, password):

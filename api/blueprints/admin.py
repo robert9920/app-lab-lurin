@@ -35,7 +35,7 @@ def admin_data(db, req):
         "organizations": rows(db, "SELECT * FROM empresas ORDER BY nombre"),
         "users": rows(
             db,
-            "SELECT u.id,u.nombre,u.correo,u.num_telefono,u.roles,u.activo,u.empresa_id\n                FROM usuarios u ORDER BY u.nombre",
+            "SELECT u.id,u.nombre,u.correo,u.num_telefono,u.cargo,u.roles,u.activo,u.empresa_id\n                FROM usuarios u ORDER BY u.nombre",
         ),
         "catalog": rows(db, "SELECT * FROM catalogo_ensayos ORDER BY codigo"),
     }
@@ -96,12 +96,13 @@ def admin_users(db, req):
     valid_company(db, p.organization_id, p.roles)
     r = one(
         db,
-        "INSERT INTO usuarios(nombre,correo,num_telefono,empresa_id,roles,hash_contrasena) VALUES(:n,:e,:phone,:o,:roles,:hash) RETURNING id",
+        "INSERT INTO usuarios(nombre,correo,num_telefono,cargo,empresa_id,roles,hash_contrasena) VALUES(:n,:e,:phone,:job_title,:o,:roles,:hash) RETURNING id",
         n=p.name,
         e=str(p.email).lower(),
         phone=p.phone or None,
         o=p.organization_id,
         roles=p.roles,
+        job_title=p.job_title or None,
         hash=hasher.hash(p.password),
     )
     audit(db, u, "USER_CREATED", detail={"id": r["id"], "roles": p.roles})
@@ -124,10 +125,11 @@ def edit_user(db, req):
     valid_company(db, organization, p.roles)
     execute(
         db,
-        "UPDATE usuarios SET nombre=:name,correo=:email,num_telefono=:phone,roles=:r,activo=:a,empresa_id=:o WHERE id=:u",
+        "UPDATE usuarios SET nombre=:name,correo=:email,num_telefono=:phone,cargo=:job_title,roles=:r,activo=:a,empresa_id=:o WHERE id=:u",
         name=p.name,
         email=str(p.email).lower(),
         phone=p.phone or None,
+        job_title=(p.job_title or None) if "job_title" in p.model_fields_set else target["job_title"],
         r=p.roles,
         a=p.active,
         o=organization,
@@ -172,7 +174,10 @@ def admin_catalog(db, req):
     u, p = admin(db, req), body(req, Catalog)
     result = one(
         db,
-        "INSERT INTO catalogo_ensayos(codigo,nombre,metodo,categoria,precio,activo) VALUES(:code,:name,:method,:category,:price,:active) RETURNING id",
+        """INSERT INTO catalogo_ensayos(codigo,nombre,metodo,categoria,precio,activo,
+        dias_minimos,dias_maximos,masa_referencia_kg,precio_piso,codigo_servicio)
+        VALUES(:code,:name,:method,:category,:price,:active,:min_days,:max_days,:reference_mass_kg,:floor_price,:service_code)
+        RETURNING id""",
         **p.model_dump(),
     )
     audit(db, u, "CATALOG_SAVED", detail={"id": result["id"]})
@@ -183,11 +188,25 @@ def admin_catalog(db, req):
 @endpoint
 def edit_catalog(db, req):
     u, p = admin(db, req), body(req, Catalog)
+    catalog_id = uid(req.route_params["id"])
+    current = one(db, "SELECT * FROM catalogo_ensayos WHERE id=:id FOR UPDATE", id=catalog_id)
+    if not current:
+        raise AppError(404, "Ensayo no encontrado.")
+    # Older clients omitting commercial fields keep the current values.
+    data = p.model_dump()
+    for key in ("min_days", "max_days", "reference_mass_kg", "floor_price", "service_code"):
+        if key not in p.model_fields_set:
+            data[key] = current[key]
+    if data["min_days"] is not None and data["max_days"] is not None and data["min_days"] > data["max_days"]:
+        raise AppError(400, "El plazo mínimo no puede superar el máximo.")
     result = one(
         db,
-        "UPDATE catalogo_ensayos SET codigo=:code,nombre=:name,metodo=:method,categoria=:category,precio=:price,activo=:active WHERE id=:id RETURNING id",
-        id=uid(req.route_params["id"]),
-        **p.model_dump(),
+        """UPDATE catalogo_ensayos SET codigo=:code,nombre=:name,metodo=:method,categoria=:category,
+        precio=:price,activo=:active,dias_minimos=:min_days,dias_maximos=:max_days,
+        masa_referencia_kg=:reference_mass_kg,precio_piso=:floor_price,codigo_servicio=:service_code
+        WHERE id=:id RETURNING id""",
+        id=catalog_id,
+        **data,
     )
     if not result:
         raise AppError(404, "Ensayo no encontrado.")

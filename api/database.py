@@ -18,6 +18,20 @@ def engine():
     )
 
 
+@lru_cache
+def limiter_engine():
+    # Bound counters independently so in-flight application requests cannot
+    # exhaust the pool they need for a separately committed budget check.
+    return create_engine(
+        settings()["database"],
+        pool_size=1,
+        max_overflow=1,
+        pool_timeout=5,
+        pool_recycle=1800,
+        pool_pre_ping=True,
+    )
+
+
 def rows(db, sql, **params):
     return [domain_row(r) for r in db.execute(text(sql), params).mappings()]
 

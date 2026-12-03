@@ -1,4 +1,20 @@
-# Verificación · esquema 9
+# Verificación · esquema 10
+
+| Comprobación | Resultado local |
+|---|---|
+| Esquema y migración | Instalación limpia y SQL08 sobre esquema 9 ficticio. Catorce tablas, cuatro servicios sin duplicar, columnas consistentes, datos y correlativo de solicitudes preservados. Repetir SQL08 se rechaza. |
+| Backend | 98 pruebas de pytest. Cotización directa, origen vinculado, montos e IGV, tercerización, confirmación de excepciones, precio actualizado, PDF privado, revocación de acceso por rol, CSRF y recuperación después de un fallo de almacenamiento. |
+| Emisión concurrente | En otra base local ficticia, emisiones directas simultáneas obtuvieron códigos distintos. Repetir una clave devolvió la revisión original. Dos emisiones concurrentes de la misma solicitud produjeron una sola revisión nueva. |
+| PDF | Extracción de texto, PDF histórico idéntico y generación con partidas extensas. Se comprobó una cotización ficticia de diez páginas con tabla paginada, totales, condiciones y bloque de aceptación. Costo interno y justificación no aparecen en el PDF. |
+| Seguridad y límites | Se comprobó el código 429 y Retry-After para rutas nuevas y existentes con cuota de usuario compartida. El proxy local aplicó 60/15 min en autenticación y 300/min general, e inyectó su propia Function Key en las llamadas al servidor de prueba. |
+| Frontend | 17 pruebas de Vitest, ESLint y build. Chrome con API ficticia comprobó edición de reglas, cotización directa, reintento con la misma clave, carga de una revisión previa, selección parcial desde solicitud y menú por rol. Verificación de escritorio y móvil. |
+| Contratos | OpenAPI, diccionario, Mermaid y SVG del esquema 10. La plantilla Word, el Excel, el código VBA y la configuración privada existente no se modificaron. |
+
+Pendiente en Azure: aplicar SQL08, configurar las cuentas bancarias aprobadas, publicar API y cliente, confirmar numeración con jefatura y comprobar emisión, descarga y restricciones con usuarios autorizados. La revisión local no verificó la red, la Function Key ni el almacenamiento del despliegue.
+
+Si una interrupción ocurre entre la carga del blob y la confirmación de PostgreSQL, se puede producir un archivo privado huérfano. Un reintento no crea una segunda revisión emitida. Para depurar almacenamiento comparar claves referenciadas, comprobar los respaldos y excluir las cargas recientes.
+
+## Antecedente · esquema 9
 
 Comprobada el **7 de octubre de 2026**. Se utilizaron exclusivamente bases ficticias locales: `lab_lc_v9_unit_test`, `lab_lc_v9_clean_test`, `lab_lc_v9_migration_test` y las dos últimas con sufijo `_recheck`. No se modificaron `lab_lc_v3`, `lab_lc`, AppControlHH, configuraciones privadas ni recursos Azure.
 

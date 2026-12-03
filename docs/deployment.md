@@ -1,6 +1,24 @@
 # Publicación en Azure desde VS Code
 
-## Actualización actual: esquema 8 → 9 sin eliminar datos
+## Actualización actual: esquema 9 → 10
+
+1. Respaldar PostgreSQL y el contenedor privado con todos sus prefijos. Guardar los paquetes anteriores y detener el backend durante la actualización. Confirmar base `lab_lc` en Azure o `lab_lc_v3` en local y versión **9** con `SELECT max(version) FROM migraciones_esquema;`.
+2. Ejecutar solo `sql/08_cotizaciones.sql` de BEGIN a COMMIT como propietario. Verificar versión **10**. El papel opcional `lab_runtime`, si existe, recibe únicamente los permisos nuevos necesarios. Si la instalación usa otro rol limitado, concederle SELECT en las tres tablas nuevas, UPDATE en reglas e INSERT en series/revisiones.
+3. En **Function App → Variables de entorno**, configurar **`QUOTE_BANK_ACCOUNTS_JSON`** con las cuentas de la tabla de pago de la plantilla Word aprobada para este uso. El valor es un arreglo JSON en una sola línea. Ejemplo ficticio de estructura:
+
+   ```json
+   [{"bank":"BANCO DE EJEMPLO","account_type":"Ahorro dólares","account":"000-000000","cci":"00000000000000000000"}]
+   ```
+
+   El ajuste queda solo en Functions o en una referencia privada de Key Vault. Para prueba local, usar datos ficticios en `api/local.settings.json`. Sin datos válidos, la preparación y el cálculo están disponibles, y la emisión se bloquea con 503. El contenido bancario queda dentro del PDF privado de cada revisión. No subir el Word ni el Excel a Azure, a Git ni al frontend. El diseño se genera con ReportLab y el almacenamiento existente guarda los PDF en `cotizaciones/`.
+4. Publicar primero **api** a Function App con compilación remota y después **client** a App Service como carpeta con código, lockfile y proxy. Verificar logs de arranque y las nuevas rutas `/api/quotes`. Mantener el comando de inicio y variables del proxy descritos más abajo.
+5. Asignar un usuario de prueba a **Cotizador**, confirmar la numeración real con jefatura en Reglas y emitir una cotización directa y otra vinculada. Verificar montos, PDF, revisión histórica, denegación sin rol y `429`/Retry-After. Confirmar HTTPS y que la red y la Function Key impiden acceso directo sin autorización. Retirar el acceso de prueba que no se necesite.
+
+No se requiere un recurso nuevo. Añadir al presupuesto de PostgreSQL un pool de contadores de hasta dos conexiones por proceso de Functions, además de las cinco conexiones del pool normal. El cupo de IP del proxy se aplica por instancia. Si se debe revertir, preservar los PDF y las emisiones registradas desde el corte y restaurar la base y paquetes compatibles con la política de recuperación.
+
+Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 10), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–08 son actualizaciones para bases existentes.
+
+## Antecedente: esquema 8 → 9 sin eliminar datos
 
 Conservar todos los recursos y variables vigentes. Azure sigue en **lab_lc** y local en **lab_lc_v3**. No hay nuevas variables ni servicios.
 
@@ -10,8 +28,6 @@ Conservar todos los recursos y variables vigentes. Azure sigue en **lab_lc** y l
 4. Probar borrador incompleto desde cada paso, recuperación, bloqueo de cancelación, envío tras completar campos, privacidad, búsqueda sin tildes y motivos de ensayo visibles al cliente.
 
 SQL07 conserva todos los registros, correlativos, documentos y triggers. Solo permite NULL para proyecto aún no seleccionado y código/material incompletos de borradores. Para revertir después de guardar datos parciales, restaurar el respaldo y paquetes compatibles de forma coordinada; el backend antiguo no admite estos borradores. No borrar PDF por esta actualización.
-
-Instalación nueva: SQL00 de producción crea lab_lc; conectar a ella y ejecutar SQL01 (esquema9), SQL02, permisos opcionales SQL04 y bootstrap. No aplicar SQL05/06/07 después de instalar9 desde cero. Mantener las instrucciones de red, HTTPS, proxy, PostgreSQL y Blob de los apartados siguientes.
 
 ## Antecedente: esquema 7 → 8 con reinicio operativo
 

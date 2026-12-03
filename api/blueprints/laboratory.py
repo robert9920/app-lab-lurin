@@ -85,7 +85,9 @@ def projects(db, req):
 @endpoint
 def catalog(db, req):
     u = session(db, req)
-    fields = "*" if set(u["roles"]) & {"ADMIN", "MANAGER"} else "id,codigo,nombre,metodo,categoria,activo"
+    fields = "id,codigo,nombre,metodo,categoria,activo"
+    if set(u["roles"]) & {"ADMIN", "MANAGER"}:
+        fields += ",precio"
     return rows(db, "SELECT " + fields + " FROM catalogo_ensayos ORDER BY categoria,codigo")
 
 

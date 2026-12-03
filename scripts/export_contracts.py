@@ -1,4 +1,4 @@
-"""Exporta contratos, diccionario y ERD desde el esquema 9 instalado (solo lectura)."""
+"""Exporta contratos, diccionario y ERD desde el esquema 10 instalado (solo lectura)."""
 
 import json
 import os
@@ -10,12 +10,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "api"))
 local = ROOT / "api/local.settings.json"
 if local.exists():
-    for key, value in json.loads(local.read_text(encoding="utf-8-sig"))["Values"].items():
+    for key, value in json.loads(local.read_text(encoding="utf-8-sig"))[
+        "Values"
+    ].items():
         os.environ.setdefault(key, value)
 # La configuración y la ruta de la API deben cargarse antes de sus módulos.
 import validation as v  # noqa: E402
 from database import engine, rows  # noqa: E402
 from function_app import app  # noqa: E402
+from quote_validation import QuoteInput, QuoteIssue, QuoteRules  # noqa: E402
 from schema_names import FIELD_NAMES, TABLE_NAMES  # noqa: E402
 
 PURPOSE = {
@@ -130,7 +133,9 @@ OVERRIDES = {
 
 
 PURPOSE = {
-    TABLE_NAMES.get(k, k): value.replace("activity", "actividad").replace("versión 2", "versión 3")
+    TABLE_NAMES.get(k, k): value.replace("activity", "actividad").replace(
+        "versión 2", "versión 3"
+    )
     for k, value in PURPOSE.items()
 }
 MEANINGS = {FIELD_NAMES.get(k, k): value for k, value in MEANINGS.items()}
@@ -142,9 +147,9 @@ MEANINGS.update(
     }
 )
 OVERRIDES = {
-    (TABLE_NAMES.get(t, t), FIELD_NAMES.get(c, c)): value.replace("inserta 2", "inserta 3").replace(
-        "request_number", "numero_solicitud"
-    )
+    (TABLE_NAMES.get(t, t), FIELD_NAMES.get(c, c)): value.replace(
+        "inserta 2", "inserta 3"
+    ).replace("request_number", "numero_solicitud")
     for (t, c), value in OVERRIDES.items()
 }
 
@@ -157,7 +162,10 @@ PURPOSE.update(
         "empresas": "Empresas de los solicitantes; como máximo una es interna.",
         "usuarios": "Identidad, contacto, empresa y roles de acceso; no existen asignaciones a proyectos.",
         "solicitudes": "Solicitud del autor; empresa conservada y código externo de proyecto sin FK entre bases.",
-        "migraciones_esquema": "Versiones instaladas, independientes del nombre de la base. El esquema actual es 9.",
+        "migraciones_esquema": "Versiones instaladas, independientes del nombre de la base. El esquema actual es 10.",
+        "reglas_cotizacion": "Configuración comercial y último correlativo de las cotizaciones.",
+        "cotizaciones": "Serie numerada, directa o vinculada a una solicitud, con revisiones correlativas.",
+        "revisiones_cotizacion": "Emisiones inmutables con cálculo, condiciones y referencia al PDF privado.",
         "catalogo_ensayos": "Catálogo editable; precio vigente en USD para estimaciones económicas, sin registrar pagos.",
     }
 )
@@ -165,6 +173,34 @@ MEANINGS.update(
     {
         "es_interna": "Designa la única empresa interna; sus clientes seleccionan proyectos de AppControlHH.",
         "num_telefono": "Teléfono opcional como texto, permite prefijo internacional.",
+        "cargo": "Cargo opcional del usuario para completar la cabecera de cotizaciones vinculadas.",
+        "dias_minimos": "Plazo mínimo de referencia del tarifario, en días hábiles.",
+        "dias_maximos": "Plazo máximo hábil del tarifario. Participa en el plazo sugerido.",
+        "masa_referencia_kg": "Masa orientativa del ensayo en kg para material menor de 1 pulgada.",
+        "precio_piso": "Umbral opcional en USD para solicitar confirmación y motivo.",
+        "codigo_servicio": "Código SER opcional para clasificar comercialmente un servicio existente.",
+        "igv": "Tasa de IGV como fracción del subtotal sin impuesto.",
+        "vigencia_dias": "Días calendario que se suman a la fecha de emisión.",
+        "anticipo": "Anticipo como fracción del importe pactado.",
+        "pago_dias": "Días calendario para pagar el saldo.",
+        "custodia_dias": "Días calendario de custodia desde el informe.",
+        "descuento_maximo": "Fracción máxima de descuento sin confirmación excepcional.",
+        "dias_muestra_adicional": "Días hábiles que se suman por muestra posterior a la primera.",
+        "margen_externo": "Recargo sobre el costo del proveedor de una partida EXT.",
+        "muestras_preparacion": "Muestras por unidad de preparación para sugerir cantidad de SER-002.",
+        "muestras_eliminacion": "Muestras por unidad de eliminación para sugerir cantidad de SER-004.",
+        "prefijo": "Prefijo del número comercial.",
+        "ultimo_correlativo": "Último número emitido con el prefijo seleccionado; se protege con bloqueo.",
+        "numeracion_confirmada": "Confirmación registrada del prefijo y correlativo de arranque.",
+        "version_tarifario": "Referencia editable a la versión comercial del tarifario.",
+        "actualizado_por": "Usuario que guardó la configuración.",
+        "correlativo": "Número consecutivo al emitir la primera revisión.",
+        "cotizacion_id": "Serie a la que pertenece esta emisión.",
+        "revision": "Número de revisión emitida dentro de la serie.",
+        "clave_idempotencia": "Identificador único para recuperar una emisión ya registrada tras un reintento.",
+        "huella_peticion": "Huella del contenido para impedir reutilizar una clave con otros datos.",
+        "datos": "Cabecera, partidas, cálculo, reglas aplicadas, emisor y excepción en la fecha de emisión.",
+        "emitido_por": "Cuenta autenticada responsable de la emisión.",
         "proyecto_id": "Código de AppControlHH para solicitudes internas; EXTERNO para nuevas solicitudes externas. No es UUID ni FK.",
         "distrito": "Distrito de procedencia. Obligatorio en API al crear/editar; NULL permitido en registros históricos migrados.",
         "provincia": "Provincia de procedencia. Obligatoria en API al crear/editar; NULL permitido en históricos.",
@@ -189,7 +225,16 @@ OVERRIDES[("solicitudes", "empresa_id")] = (
     "Empresa conservada al crear la solicitud, independiente de cambios posteriores en el usuario. FK empresas.id."
 )
 OVERRIDES[("migraciones_esquema", "version")] = (
-    "Versión instalada, PK. Instalación limpia: 9; las migraciones conservan también las versiones previas."
+    "Versión instalada, PK. Instalación limpia: 10. Las migraciones conservan también las versiones previas."
+)
+OVERRIDES[("reglas_cotizacion", "id")] = (
+    "Clave booleana verdadera que garantiza una sola fila de reglas."
+)
+OVERRIDES[("cotizaciones", "solicitud_id")] = (
+    "Solicitud de origen, única por serie. NULL si es directa."
+)
+OVERRIDES[("cotizaciones", "codigo")] = (
+    "Número comercial único formado por el prefijo y el correlativo."
 )
 
 
@@ -215,9 +260,14 @@ OVERRIDES[("ensayos_muestra", "observaciones")] = (
 
 def inspect_schema():
     with engine().connect() as db:
-        if rows(db, "SELECT max(version) version FROM migraciones_esquema")[0]["version"] != 9:
+        if (
+            rows(db, "SELECT max(version) version FROM migraciones_esquema")[0][
+                "version"
+            ]
+            != 10
+        ):
             raise RuntimeError(
-                "El exportador requiere esquema 9 instalado; usa una base ficticia o aplica SQL07 antes de exportar."
+                "El exportador requiere esquema 10 instalado en una base ficticia."
             )
         columns = rows(
             db,
@@ -239,14 +289,16 @@ def inspect_schema():
             WHERE c.table_schema='public' AND c.constraint_type='PRIMARY KEY'""",
         )
     if {c["table_name"] for c in columns} != set(PURPOSE):
-        raise RuntimeError("El exportador requiere exclusivamente las 11 tablas del esquema v9")
+        raise RuntimeError(
+            "El exportador requiere exclusivamente las 14 tablas del esquema 10"
+        )
     return columns, foreign, primary
 
 
 def export_erd(columns, foreign, primary):
     lines = [
         "---",
-        "title: Laboratorio Lara Consulting · PostgreSQL v9",
+        "title: Laboratorio Lara Consulting · PostgreSQL v10",
         "config:",
         "  theme: neutral",
         "---",
@@ -280,16 +332,26 @@ def export_erd(columns, foreign, primary):
             }.get(col["data_type"], col["data_type"].replace(" ", "_"))
             relation = fk.get(key)
             tags = (["PK"] if key in pk else []) + (["FK"] if relation else [])
-            lines.append(f"        {dtype} {name}" + (" " + ",".join(tags) if tags else ""))
+            lines.append(
+                f"        {dtype} {name}" + (" " + ",".join(tags) if tags else "")
+            )
             default = col["column_default"] or (
                 "IDENTITY"
                 if col["is_identity"] == "YES"
-                else ("NULL" if col["is_nullable"] == "YES" else "Sin valor; debe suministrarse")
+                else (
+                    "NULL"
+                    if col["is_nullable"] == "YES"
+                    else "Sin valor; debe suministrarse"
+                )
             )
             description = OVERRIDES.get(key, MEANINGS.get(name))
             if not description:
                 raise RuntimeError(f"Falta descripción de {key}")
-            link = (relation["parent"] + "." + relation["parent_column"]) if relation else "—"
+            link = (
+                (relation["parent"] + "." + relation["parent_column"])
+                if relation
+                else "—"
+            )
             if key in pk:
                 link = "PK; " + link if relation else "PK"
             dictionary.append(
@@ -302,7 +364,8 @@ def export_erd(columns, foreign, primary):
             next(
                 c
                 for c in columns
-                if c["table_name"] == f["table_name"] and c["column_name"] == f["column_name"]
+                if c["table_name"] == f["table_name"]
+                and c["column_name"] == f["column_name"]
             )["is_nullable"]
             == "YES"
         )
@@ -318,7 +381,9 @@ def export_erd(columns, foreign, primary):
         "",
         text,
     )
-    readme.write_text(text.rstrip() + "\n\n" + "\n".join(dictionary) + "\n", encoding="utf-8")
+    readme.write_text(
+        text.rstrip() + "\n\n" + "\n".join(dictionary) + "\n", encoding="utf-8"
+    )
     (ROOT / "docs/schema-columns.json").write_text(
         json.dumps(columns, indent=2, ensure_ascii=False), encoding="utf-8"
     )
@@ -347,13 +412,18 @@ def export_openapi():
         "management/users/{id}/password": v.Password,
         "management/catalog": v.Catalog,
         "management/catalog/{id}": v.Catalog,
+        "quotes/rules": QuoteRules,
+        "quotes/calculate": QuoteInput,
+        "quotes/issue": QuoteIssue,
     }
-    strict_edit = v.RequestEdit.model_json_schema(ref_template="#/components/schemas/{model}")
+    strict_edit = v.RequestEdit.model_json_schema(
+        ref_template="#/components/schemas/{model}"
+    )
     spec = {
         "openapi": "3.1.0",
         "info": {
             "title": "Laboratorio Lara Consulting",
-            "version": "9.0.0",
+            "version": "10.0.0",
             "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. "
             "ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. "
             "En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. "
@@ -362,7 +432,9 @@ def export_openapi():
         "servers": [{"url": "/api"}],
         "paths": {},
         "components": {
-            "securitySchemes": {"session": {"type": "apiKey", "in": "cookie", "name": "lab_session"}},
+            "securitySchemes": {
+                "session": {"type": "apiKey", "in": "cookie", "name": "lab_session"}
+            },
             "schemas": {},
         },
         "security": [{"session": []}],
@@ -411,6 +483,9 @@ def export_openapi():
             "limit",
         ],
         "requests/{rid}/print/{kind}": ["sample_ids"],
+        "quotes": ["q", "page", "limit"],
+        "quotes/requests": ["q", "selected", "page", "limit"],
+        "quotes/prepare": ["request_id"],
     }
     spec["components"]["schemas"]["SessionView"] = {
         "type": "object",
@@ -551,9 +626,11 @@ def export_openapi():
     spec["components"]["schemas"]["RequestEdit"] = strict_edit
     for fn in app.get_functions():
         trigger = next(
-            b for b in json.loads(fn.get_function_json())["bindings"] if b["type"] == "httpTrigger"
+            b
+            for b in json.loads(fn.get_function_json())["bindings"]
+            if b["type"] == "httpTrigger"
         )
-        route = trigger["route"]
+        route = re.sub(r"{(\w+):\w+}", r"{\1}", trigger["route"])
         for method in trigger["methods"]:
             method = method.lower()
             op = {
@@ -570,13 +647,34 @@ def export_openapi():
                         (409, "Conflicto de versión, duplicado o estado"),
                         (413, "Tamaño máximo excedido"),
                         (415, "Tipo de contenido incorrecto"),
-                        (429, "Demasiados intentos"),
+                        (429, "Límite de solicitudes excedido"),
                         (500, "Error interno sin detalles sensibles"),
-                        (503, "Catálogo de proyectos no disponible"),
+                        (503, "Dependencia o configuración no disponible"),
                     ]
                 },
                 "parameters": [],
             }
+            op["responses"]["429"]["headers"] = {
+                "Retry-After": {
+                    "description": "Segundos hasta el fin de la ventana",
+                    "schema": {"type": "integer"},
+                }
+            }
+            if route.startswith("quotes"):
+                op["tags"] = ["Cotizaciones"]
+                op["description"] = "Requiere QUOTER, incluso con ADMIN o MANAGER."
+                if route == "quotes/issue":
+                    op["description"] += (
+                        " Valida de nuevo alcance, reglas y cálculo. Reintentar con la misma clave recupera la misma emisión."
+                    )
+                if route == "quotes/prepare":
+                    op["description"] += (
+                        " request_id omitido prepara una cotización directa."
+                    )
+                if route == "quotes/rules" and method == "put":
+                    op["description"] += (
+                        " Control de versión y correlativo monotónico por prefijo."
+                    )
             for name in re.findall(r"\{(\w+)\}", route):
                 op["parameters"].append(
                     {
@@ -585,12 +683,18 @@ def export_openapi():
                         "required": True,
                         "schema": {
                             "type": "string",
-                            **({"enum": ["receipt", "labels"]} if name == "kind" else {"format": "uuid"}),
+                            **(
+                                {"enum": ["receipt", "labels"]}
+                                if name == "kind"
+                                else {"format": "uuid"}
+                            ),
                         },
                     }
                 )
             if method not in ("get", "head"):
-                for name in ["Origin"] if route == "auth/login" else ["Origin", "X-CSRF-Token"]:
+                for name in (
+                    ["Origin"] if route == "auth/login" else ["Origin", "X-CSRF-Token"]
+                ):
                     op["parameters"].append(
                         {
                             "name": name,
@@ -601,7 +705,9 @@ def export_openapi():
                     )
                 model = models.get(route)
                 if model:
-                    schema = model.model_json_schema(ref_template="#/components/schemas/{model}")
+                    schema = model.model_json_schema(
+                        ref_template="#/components/schemas/{model}"
+                    )
                     spec["components"]["schemas"].update(schema.pop("$defs", {}))
                     for key, minimum, maximum in (
                         ("easting", 100000, 1000000),
@@ -615,7 +721,11 @@ def export_openapi():
                     op["requestBody"] = {
                         "required": True,
                         "content": {
-                            "application/json": {"schema": {"$ref": "#/components/schemas/" + model.__name__}}
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/" + model.__name__
+                                }
+                            }
                         },
                     }
                 if route.endswith("/reports"):
@@ -669,7 +779,9 @@ def export_openapi():
                 op["security"] = []
             if route in ("auth/login", "session"):
                 op["responses"]["200"]["content"] = {
-                    "application/json": {"schema": {"$ref": "#/components/schemas/SessionView"}}
+                    "application/json": {
+                        "schema": {"$ref": "#/components/schemas/SessionView"}
+                    }
                 }
             if method == "get":
                 for name in queries.get(route, []):
@@ -677,12 +789,18 @@ def export_openapi():
                         {
                             "type": "integer",
                             "minimum": 1,
-                            **({"maximum": 100, "default": 30} if name == "limit" else {"default": 1}),
+                            **(
+                                {"maximum": 100, "default": 30}
+                                if name == "limit"
+                                else {"default": 1}
+                            ),
                         }
                         if name in ("page", "limit")
                         else {"type": "string"}
                     )
-                    op["parameters"].append({"name": name, "in": "query", "schema": schema})
+                    op["parameters"].append(
+                        {"name": name, "in": "query", "schema": schema}
+                    )
                     if name in ("status", "state"):
                         op["parameters"][-1]["description"] = (
                             "Uno o varios códigos separados por comas; OR. En requests, SUBMITTED busca revisión pendiente en solicitudes enviadas/abiertas, incluidas APPROVED. WAITING_ASSAYS busca muestras sin ensayos en solicitudes enviadas/abiertas, incluidas APPROVED/OBSERVED. Otros códigos filtran el estado principal. En work, state filtra la ejecución."
@@ -745,7 +863,9 @@ def export_openapi():
                     if route == "requests":
                         properties.update(
                             {
-                                "request_status": {"enum": ["CREATED", "CANCELLED", "CLOSED"]},
+                                "request_status": {
+                                    "enum": ["CREATED", "CANCELLED", "CLOSED"]
+                                },
                                 "reception_counts": {
                                     "type": "object",
                                     "properties": {
@@ -763,7 +883,8 @@ def export_openapi():
                                 "assay_counts": {
                                     "type": "object",
                                     "properties": {
-                                        k: {"type": "integer", "minimum": 0} for k in ASSAY_STATUSES
+                                        k: {"type": "integer", "minimum": 0}
+                                        for k in ASSAY_STATUSES
                                     },
                                     "description": "Una categoría por ensayo. WAITING_ASSAYS cuenta muestras, solo en CREATED. Alcance autorizado, cálculo SQL completo.",
                                 },
@@ -813,7 +934,9 @@ def export_openapi():
                                 "properties": {
                                     "items": {
                                         "type": "array",
-                                        "items": {"$ref": "#/components/schemas/WorkTask"},
+                                        "items": {
+                                            "$ref": "#/components/schemas/WorkTask"
+                                        },
                                     },
                                     "total": {"type": "integer"},
                                     "page": {"type": "integer"},
@@ -868,25 +991,34 @@ def export_openapi():
                                         "description": "Fecha estimada arribo muestra.",
                                     },
                                     "codigo_ot": {"type": ["string", "null"]},
-                                    "request_status": {"enum": ["CREATED", "CANCELLED", "CLOSED"]},
+                                    "request_status": {
+                                        "enum": ["CREATED", "CANCELLED", "CLOSED"]
+                                    },
                                     "can_cancel": {"type": "boolean"},
                                     "assay_counts": {
                                         "type": "object",
                                         "properties": {
-                                            k: {"type": "integer", "minimum": 0} for k in ASSAY_STATUSES
+                                            k: {"type": "integer", "minimum": 0}
+                                            for k in ASSAY_STATUSES
                                         },
                                     },
                                     "tasks": {
                                         "type": "array",
-                                        "items": {"$ref": "#/components/schemas/WorkTask"},
+                                        "items": {
+                                            "$ref": "#/components/schemas/WorkTask"
+                                        },
                                     },
                                     "samples": {
                                         "type": "array",
-                                        "items": {"$ref": "#/components/schemas/ReceivedSampleView"},
+                                        "items": {
+                                            "$ref": "#/components/schemas/ReceivedSampleView"
+                                        },
                                     },
                                     "activity": {
                                         "type": "array",
-                                        "items": {"$ref": "#/components/schemas/HistoryEntry"},
+                                        "items": {
+                                            "$ref": "#/components/schemas/HistoryEntry"
+                                        },
                                     },
                                 },
                             }
@@ -894,7 +1026,9 @@ def export_openapi():
                     }
                 if "/download" in route or "/print/" in route:
                     op["responses"]["200"]["content"] = {
-                        "application/pdf": {"schema": {"type": "string", "format": "binary"}}
+                        "application/pdf": {
+                            "schema": {"type": "string", "format": "binary"}
+                        }
                     }
             spec["paths"].setdefault("/" + route, {})[method] = op
     schemas = spec["components"]["schemas"]
@@ -910,7 +1044,9 @@ def export_openapi():
                 "description": f"Coordenada de esta muestra, opcional e independiente. Finita entre {lo} inclusive y {hi} exclusivo, decimales admitidos. Validación de formato, no de ubicación.",
             }
         for key in ("depth_from", "depth_to"):
-            schemas[name]["properties"].setdefault(key, {"type": ["string", "number", "null"]})[
+            schemas[name]["properties"].setdefault(
+                key, {"type": ["string", "number", "null"]}
+            )[
                 "description"
             ] = "Metros; presentación con dos decimales sin modificar la precisión almacenada."
     for name in ("Sample", "SampleEdit", "ReceivedSample", "ReceivedSampleView"):
@@ -964,7 +1100,10 @@ def export_openapi():
             "price_basis": {"const": "current_catalog"},
             "totals": {
                 "type": "object",
-                "properties": {k: amount for k in ("completed_total", "completed_month", "projected_total")},
+                "properties": {
+                    k: amount
+                    for k in ("completed_total", "completed_month", "projected_total")
+                },
             },
             "monthly": {
                 "type": "array",
@@ -1021,13 +1160,15 @@ def export_openapi():
             "Código de solicitud; coincidencia parcial sin distinguir mayúsculas.",
         ),
     ):
-        next(p for p in spec["paths"]["/" + route]["get"]["parameters"] if p["name"] == key)[
-            "description"
-        ] = description
+        next(
+            p
+            for p in spec["paths"]["/" + route]["get"]["parameters"]
+            if p["name"] == key
+        )["description"] = description
     for key in ("target_date", "estimated_arrival_date"):
-        spec["paths"]["/requests"]["get"]["responses"]["200"]["content"]["application/json"]["schema"][
-            "properties"
-        ]["items"]["items"]["properties"][key] = {
+        spec["paths"]["/requests"]["get"]["responses"]["200"]["content"][
+            "application/json"
+        ]["schema"]["properties"]["items"]["items"]["properties"][key] = {
             "type": ["string", "null"],
             "format": "date",
         }

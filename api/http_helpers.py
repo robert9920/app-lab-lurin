@@ -54,6 +54,22 @@ def body(req, model):
             "weight": "Peso (máximo un decimal)",
             "received_weight": "Peso recibido (máximo un decimal)",
             "price": "Precio USD (máximo dos decimales)",
+            "job_title": "Cargo",
+            "min_days": "Plazo mínimo",
+            "max_days": "Plazo máximo",
+            "reference_mass_kg": "Masa de referencia",
+            "floor_price": "Precio piso",
+            "service_code": "Código de servicio",
+            "prefijo": "Prefijo del correlativo",
+            "ultimo_correlativo": "Último correlativo",
+            "issue_date": "Fecha de emisión",
+            "mass_per_sample": "Masa mínima seca por muestra",
+            "sample_count": "N° de muestras",
+            "declared_days": "Plazo declarado",
+            "discount": "Descuento",
+            "supplier_cost": "Costo del proveedor",
+            "quantity": "Cantidad",
+            "lines": "Partidas",
             "samples": "Muestras y ensayos",
             "codigo_ot": "OT",
         }
@@ -94,7 +110,7 @@ def endpoint(fn):
                 result = fn(db, req)
             return result if isinstance(result, func.HttpResponse) else json_response(result)
         except AppError as e:
-            return json_response({"error": e.message}, e.status)
+            return json_response({"error": e.message}, e.status, e.headers)
         except IntegrityError:
             return json_response({"error": "Conflicto de datos. Revisa duplicados y relaciones."}, 409)
         except Exception as error:

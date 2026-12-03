@@ -48,6 +48,7 @@ export default function Admin() {
             name: "",
             email: "",
             phone: "",
+            job_title: "",
             password: "",
             organization_id: "",
             roles: ["CLIENT"],
@@ -91,18 +92,40 @@ export default function Admin() {
                 "name",
                 "email",
                 "phone",
+                "job_title",
                 "organization_id",
                 "roles",
                 ...(form.id ? ["active"] : ["password"]),
               ]
             : modal === "organizations"
               ? ["name", "tax_id", "active", "is_internal"]
-              : ["code", "name", "method", "category", "price", "active"];
+              : [
+                  "code",
+                  "name",
+                  "method",
+                  "category",
+                  "price",
+                  "active",
+                  "min_days",
+                  "max_days",
+                  "reference_mass_kg",
+                  "floor_price",
+                  "service_code",
+                ];
         payload = Object.fromEntries(keys.map((k) => [k, form[k]]));
         if (modal === "users") {
           payload.organization_id ||= null;
           payload.phone ||= null;
         }
+        if (modal === "catalog")
+          for (const key of [
+            "min_days",
+            "max_days",
+            "reference_mass_kg",
+            "floor_price",
+            "service_code",
+          ])
+            payload[key] ||= null;
         const editing = !!form.id;
         await api[editing ? "put" : "post"](
           `/management/${modal}${editing ? "/" + form.id : ""}`,
@@ -217,9 +240,13 @@ export default function Admin() {
                       multiple
                       value={params.get("role") || ""}
                       onChange={(v) => filter("role", v)}
-                      options={["ADMIN", "MANAGER", "TECH", "CLIENT"].map(
-                        (id) => ({ id, name: labels[id] }),
-                      )}
+                      options={[
+                        "ADMIN",
+                        "MANAGER",
+                        "TECH",
+                        "CLIENT",
+                        "QUOTER",
+                      ].map((id) => ({ id, name: labels[id] }))}
                     />
                   </Field>
                 </>
@@ -365,6 +392,7 @@ export default function Admin() {
                   type: "tel",
                   max: 30,
                 })}
+                {field("job_title", "Cargo (opcional)", { max: 150 })}
                 <Field label="Empresa">
                   <select
                     value={form.organization_id || ""}
@@ -384,7 +412,7 @@ export default function Admin() {
                 </Field>
                 <fieldset className="roles-field">
                   <legend>Roles</legend>
-                  {["CLIENT", "TECH", "MANAGER", "ADMIN"].map((r) => (
+                  {["CLIENT", "TECH", "MANAGER", "ADMIN", "QUOTER"].map((r) => (
                     <label className="check-label" key={r}>
                       <input
                         type="checkbox"
@@ -418,7 +446,7 @@ export default function Admin() {
               })}
             {modal === "organizations" && (
               <>
-                {field("tax_id", "Identificación tributaria (opcional)", {
+                {field("tax_id", "RUC o identificación tributaria (opcional)", {
                   max: 30,
                 })}
                 <label className="check-label">
@@ -450,6 +478,35 @@ export default function Admin() {
                     value={form.price}
                     onChange={(e) => change("price", e.target.value)}
                   />
+                </Field>
+                <h3>Datos para cotizaciones</h3>
+                {[
+                  ["min_days", "Plazo mínimo (días hábiles)", "0.1"],
+                  ["max_days", "Plazo máximo (días hábiles)", "0.1"],
+                  ["reference_mass_kg", "Masa de referencia < 1″ (kg)", "0.01"],
+                  ["floor_price", "Precio piso (USD)", "0.01"],
+                ].map(([key, label, min]) => (
+                  <Field key={key} label={label}>
+                    <input
+                      type="number"
+                      min={min}
+                      step="0.01"
+                      value={form[key] ?? ""}
+                      onChange={(e) => change(key, e.target.value)}
+                    />
+                  </Field>
+                ))}
+                <Field label="Clasificación comercial">
+                  <select
+                    value={form.service_code ?? ""}
+                    onChange={(e) => change("service_code", e.target.value)}
+                  >
+                    <option value="">Ensayo</option>
+                    <option value="SER-001">SER-001 · Apertura de tubos</option>
+                    <option value="SER-002">SER-002 · Preparación</option>
+                    <option value="SER-003">SER-003 · Salud y seguridad</option>
+                    <option value="SER-004">SER-004 · Eliminación</option>
+                  </select>
                 </Field>
               </>
             )}

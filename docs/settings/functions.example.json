@@ -35,6 +35,11 @@
     "slotSetting": false
   },
   {
+    "name": "QUOTE_BANK_ACCOUNTS_JSON",
+    "value": "",
+    "slotSetting": false
+  },
+  {
     "name": "SESSION_IDLE_MINUTES",
     "value": "30",
     "slotSetting": false

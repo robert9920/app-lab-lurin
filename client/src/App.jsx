@@ -12,6 +12,7 @@ import {
   PackageCheck,
   FlaskConical,
   FileText,
+  ReceiptText,
   Settings,
   LogOut,
   Menu,
@@ -24,6 +25,7 @@ import RequestForm from "./pages/RequestForm";
 import Admin from "./pages/Admin";
 import WorkPage from "./pages/WorkPage";
 import ReportsPage from "./pages/ReportsPage";
+import QuotesPage from "./pages/QuotesPage";
 import { Loading, NetworkLoading } from "./components/ui";
 export default function App() {
   const { user, loading, logout } = useAuth(),
@@ -40,16 +42,23 @@ export default function App() {
     ["ADMIN", "MANAGER", "TECH"].includes(r),
   );
   const canRequest = user.roles.includes("CLIENT");
+  const canQuote = user.roles.includes("QUOTER");
+  const quotingOnly = canQuote && !staff && !canRequest;
   const navigation = [
-    ["/", "Inicio", LayoutDashboard],
-    ["/requests", "Solicitudes", ClipboardList],
+    ...(quotingOnly
+      ? []
+      : [
+          ["/", "Inicio", LayoutDashboard],
+          ["/requests", "Solicitudes", ClipboardList],
+        ]),
     ...(staff
       ? [
           ["/reception", "Recepción", PackageCheck],
           ["/work", "Trabajo de laboratorio", FlaskConical],
         ]
       : []),
-    ["/reports", "Informes", FileText],
+    ...(quotingOnly ? [] : [["/reports", "Informes", FileText]]),
+    ...(canQuote ? [["/quotes", "Cotizaciones", ReceiptText]] : []),
     ...(user.roles.includes("ADMIN")
       ? [["/admin", "Administración", Settings]]
       : []),
@@ -125,7 +134,12 @@ export default function App() {
         </header>
         <main>
           <Routes>
-            <Route path="/" element={<Dashboard />} />
+            <Route
+              path="/"
+              element={
+                quotingOnly ? <Navigate to="/quotes" replace /> : <Dashboard />
+              }
+            />
             <Route path="/requests" element={<RequestList />} />
             <Route
               path="/requests/new"
@@ -151,6 +165,10 @@ export default function App() {
               element={staff ? <WorkPage /> : <Navigate to="/" />}
             />
             <Route path="/reports" element={<ReportsPage />} />
+            <Route
+              path="/quotes/*"
+              element={canQuote ? <QuotesPage /> : <Navigate to="/" replace />}
+            />
             <Route
               path="/admin"
               element={

@@ -1,4 +1,4 @@
--- Versión 9: instalar exclusivamente en una base NUEVA y vacía.
+-- Versión 10: instalar exclusivamente en una base NUEVA y vacía.
 BEGIN;
 CREATE TABLE migraciones_esquema (version integer PRIMARY KEY, aplicado_en timestamptz NOT NULL DEFAULT now());
 CREATE TABLE empresas (
@@ -99,6 +99,66 @@ CREATE FUNCTION historial_inmutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'El historial es inmutable'; END $$;
 CREATE TRIGGER actividad_inmutable BEFORE UPDATE OR DELETE ON actividad FOR EACH ROW EXECUTE FUNCTION historial_inmutable();
 CREATE TRIGGER informes_inmutables BEFORE UPDATE OR DELETE ON informes FOR EACH ROW EXECUTE FUNCTION historial_inmutable();
-INSERT INTO migraciones_esquema(version) VALUES(9);
+ALTER TABLE usuarios ADD COLUMN cargo text CHECK(char_length(cargo)<=150);
+ALTER TABLE usuarios DROP CONSTRAINT usuarios_roles_check;
+ALTER TABLE usuarios ADD CONSTRAINT usuarios_roles_check CHECK(
+ cardinality(roles)>0 AND roles <@ ARRAY['ADMIN','MANAGER','TECH','CLIENT','QUOTER']
+);
+ALTER TABLE catalogo_ensayos
+ ADD COLUMN dias_minimos numeric CHECK(dias_minimos BETWEEN 0.1 AND 3650),
+ ADD COLUMN dias_maximos numeric CHECK(dias_maximos BETWEEN 0.1 AND 3650),
+ ADD COLUMN masa_referencia_kg numeric CHECK(masa_referencia_kg BETWEEN 0.01 AND 100000),
+ ADD COLUMN precio_piso numeric CHECK(precio_piso BETWEEN 0.01 AND 100000000 AND precio_piso=round(precio_piso,2)),
+ ADD COLUMN codigo_servicio text UNIQUE CHECK(codigo_servicio IN ('SER-001','SER-002','SER-003','SER-004')),
+ ADD CONSTRAINT catalogo_plazos_consistentes CHECK(dias_minimos<=dias_maximos);
+CREATE TABLE reglas_cotizacion (
+ id boolean PRIMARY KEY DEFAULT true CHECK(id),
+ version integer NOT NULL DEFAULT 1 CHECK(version>0),
+ igv numeric NOT NULL DEFAULT 0.18 CHECK(igv BETWEEN 0 AND 1),
+ vigencia_dias integer NOT NULL DEFAULT 15 CHECK(vigencia_dias BETWEEN 1 AND 3650),
+ anticipo numeric NOT NULL DEFAULT 0.50 CHECK(anticipo BETWEEN 0 AND 1),
+ pago_dias integer NOT NULL DEFAULT 30 CHECK(pago_dias BETWEEN 0 AND 3650),
+ custodia_dias integer NOT NULL DEFAULT 30 CHECK(custodia_dias BETWEEN 0 AND 3650),
+ descuento_maximo numeric NOT NULL DEFAULT 0.10 CHECK(descuento_maximo BETWEEN 0 AND 1),
+ dias_muestra_adicional numeric NOT NULL DEFAULT 0.5 CHECK(dias_muestra_adicional BETWEEN 0 AND 90),
+ margen_externo numeric NOT NULL DEFAULT 0.25 CHECK(margen_externo BETWEEN 0 AND 10),
+ muestras_preparacion integer NOT NULL DEFAULT 2 CHECK(muestras_preparacion BETWEEN 1 AND 1000),
+ muestras_eliminacion integer NOT NULL DEFAULT 2 CHECK(muestras_eliminacion BETWEEN 1 AND 1000),
+ prefijo text NOT NULL DEFAULT 'COT-26-' CHECK(prefijo ~ '^[A-Z0-9][A-Z0-9-]{0,22}-$'),
+ ultimo_correlativo bigint NOT NULL DEFAULT 104 CHECK(ultimo_correlativo BETWEEN 0 AND 999999999),
+ numeracion_confirmada boolean NOT NULL DEFAULT false,
+ version_tarifario text NOT NULL DEFAULT '25/06/2026' CHECK(char_length(version_tarifario) BETWEEN 1 AND 60),
+ actualizado_por uuid REFERENCES usuarios,
+ actualizado_en timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO reglas_cotizacion DEFAULT VALUES;
+CREATE TABLE cotizaciones (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ solicitud_id uuid UNIQUE REFERENCES solicitudes,
+ codigo text NOT NULL UNIQUE,
+ prefijo text NOT NULL,
+ correlativo bigint NOT NULL CHECK(correlativo BETWEEN 1 AND 999999999),
+ creado_por uuid NOT NULL REFERENCES usuarios,
+ creado_en timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(prefijo,correlativo),
+ CHECK(codigo=prefijo || lpad(correlativo::text,greatest(3,length(correlativo::text)),'0'))
+);
+CREATE TABLE revisiones_cotizacion (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ cotizacion_id uuid NOT NULL REFERENCES cotizaciones,
+ revision integer NOT NULL CHECK(revision>0),
+ clave_idempotencia uuid NOT NULL UNIQUE,
+ huella_peticion text NOT NULL CHECK(huella_peticion ~ '^[a-f0-9]{64}$'),
+ datos jsonb NOT NULL CHECK(jsonb_typeof(datos)='object'),
+ clave_archivo text NOT NULL UNIQUE,
+ sha256 text NOT NULL CHECK(sha256 ~ '^[a-f0-9]{64}$'),
+ tamano_bytes integer NOT NULL CHECK(tamano_bytes BETWEEN 1 AND 5242880),
+ emitido_por uuid NOT NULL REFERENCES usuarios,
+ creado_en timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(cotizacion_id,revision)
+);
+CREATE TRIGGER revisiones_cotizacion_inmutables BEFORE UPDATE OR DELETE ON revisiones_cotizacion
+ FOR EACH ROW EXECUTE FUNCTION historial_inmutable();
+INSERT INTO migraciones_esquema(version) VALUES(10);
 COMMIT;
 

@@ -8,4 +8,4 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["blueprints", "config", "database", "errors", "http_helpers", "security", "services", "validation", "function_app", "test_workflow"]
+known-first-party = ["blueprints", "config", "database", "errors", "http_helpers", "security", "services", "validation", "quote_validation", "schema_names", "function_app", "test_workflow"]

@@ -295,11 +295,11 @@ def test_bulk_rolls_back_on_conflict(db, users):
     )
 
 
-def test_schema_eleven_tables(db):
+def test_schema_fourteen_tables(db):
     assert (
         one(
             db,
             "SELECT count(*) n FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'",
         )["n"]
-        == 11
+        == 14
     )

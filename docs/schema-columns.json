@@ -120,6 +120,102 @@
     "is_identity": "NO"
   },
   {
+    "table_name": "catalogo_ensayos",
+    "column_name": "dias_minimos",
+    "data_type": "numeric",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "catalogo_ensayos",
+    "column_name": "dias_maximos",
+    "data_type": "numeric",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "catalogo_ensayos",
+    "column_name": "masa_referencia_kg",
+    "data_type": "numeric",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "catalogo_ensayos",
+    "column_name": "precio_piso",
+    "data_type": "numeric",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "catalogo_ensayos",
+    "column_name": "codigo_servicio",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cotizaciones",
+    "column_name": "id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cotizaciones",
+    "column_name": "solicitud_id",
+    "data_type": "uuid",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cotizaciones",
+    "column_name": "codigo",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cotizaciones",
+    "column_name": "prefijo",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cotizaciones",
+    "column_name": "correlativo",
+    "data_type": "bigint",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cotizaciones",
+    "column_name": "creado_por",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cotizaciones",
+    "column_name": "creado_en",
+    "data_type": "timestamp with time zone",
+    "is_nullable": "NO",
+    "column_default": "now()",
+    "is_identity": "NO"
+  },
+  {
     "table_name": "empresas",
     "column_name": "id",
     "data_type": "uuid",
@@ -528,6 +624,238 @@
     "is_identity": "NO"
   },
   {
+    "table_name": "reglas_cotizacion",
+    "column_name": "id",
+    "data_type": "boolean",
+    "is_nullable": "NO",
+    "column_default": "true",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "version",
+    "data_type": "integer",
+    "is_nullable": "NO",
+    "column_default": "1",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "igv",
+    "data_type": "numeric",
+    "is_nullable": "NO",
+    "column_default": "0.18",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "vigencia_dias",
+    "data_type": "integer",
+    "is_nullable": "NO",
+    "column_default": "15",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "anticipo",
+    "data_type": "numeric",
+    "is_nullable": "NO",
+    "column_default": "0.50",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "pago_dias",
+    "data_type": "integer",
+    "is_nullable": "NO",
+    "column_default": "30",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "custodia_dias",
+    "data_type": "integer",
+    "is_nullable": "NO",
+    "column_default": "30",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "descuento_maximo",
+    "data_type": "numeric",
+    "is_nullable": "NO",
+    "column_default": "0.10",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "dias_muestra_adicional",
+    "data_type": "numeric",
+    "is_nullable": "NO",
+    "column_default": "0.5",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "margen_externo",
+    "data_type": "numeric",
+    "is_nullable": "NO",
+    "column_default": "0.25",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "muestras_preparacion",
+    "data_type": "integer",
+    "is_nullable": "NO",
+    "column_default": "2",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "muestras_eliminacion",
+    "data_type": "integer",
+    "is_nullable": "NO",
+    "column_default": "2",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "prefijo",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": "'COT-26-'::text",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "ultimo_correlativo",
+    "data_type": "bigint",
+    "is_nullable": "NO",
+    "column_default": "104",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "numeracion_confirmada",
+    "data_type": "boolean",
+    "is_nullable": "NO",
+    "column_default": "false",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "version_tarifario",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": "'25/06/2026'::text",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "actualizado_por",
+    "data_type": "uuid",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "reglas_cotizacion",
+    "column_name": "actualizado_en",
+    "data_type": "timestamp with time zone",
+    "is_nullable": "NO",
+    "column_default": "now()",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "cotizacion_id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "revision",
+    "data_type": "integer",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "clave_idempotencia",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "huella_peticion",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "datos",
+    "data_type": "jsonb",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "clave_archivo",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "sha256",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "tamano_bytes",
+    "data_type": "integer",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "emitido_por",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "revisiones_cotizacion",
+    "column_name": "creado_en",
+    "data_type": "timestamp with time zone",
+    "is_nullable": "NO",
+    "column_default": "now()",
+    "is_identity": "NO"
+  },
+  {
     "table_name": "sesiones",
     "column_name": "hash_token",
     "data_type": "text",
@@ -773,6 +1101,14 @@
     "data_type": "timestamp with time zone",
     "is_nullable": "NO",
     "column_default": "now()",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "usuarios",
+    "column_name": "cargo",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
     "is_identity": "NO"
   }
 ]

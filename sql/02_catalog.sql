@@ -60,3 +60,73 @@ INSERT INTO catalogo_ensayos(codigo,nombre,metodo,categoria,precio,activo) VALUE
 ('LC-057','Eliminación de Muestras por 30kg','Por confirmar con laboratorio','Manejo de muestras',30,true),
 ('LC-058','Limite de Contracción','Por confirmar con laboratorio','Caracterización',20,true)
 ON CONFLICT(codigo) DO NOTHING;
+
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='catalogo_ensayos' AND column_name='dias_minimos') THEN
+
+-- Datos técnicos del Excel. Comparación de nombres normalizados; al aplicar,
+-- exigir el código y nombre originales para no tocar entradas personalizadas.
+UPDATE catalogo_ensayos AS c SET
+ metodo=CASE WHEN d.norma IS NOT NULL AND c.metodo IN ('','Por confirmar con laboratorio') THEN d.norma ELSE c.metodo END,
+ dias_minimos=coalesce(c.dias_minimos,d.dias_minimos),
+ dias_maximos=coalesce(c.dias_maximos,d.dias_maximos),
+ masa_referencia_kg=coalesce(c.masa_referencia_kg,d.masa),
+ codigo_servicio=coalesce(c.codigo_servicio,d.servicio)
+FROM (VALUES
+ ('LC-001','Contenido de Humedad','ASTM D2216',2,2,1,NULL),
+ ('LC-002','Análisis Granulométrico por Tamizado < N° 3in.','ASTM D6913',3,4,3,NULL),
+ ('LC-003','Análisis Granulométrico por Sedimentación (Hidrómetro). Incluye Gs. < N° 4','ASTM D7928',5,5,1,NULL),
+ ('LC-004','Límites de Consistencia < N° 4','ASTM D4318',3,4,1,NULL),
+ ('LC-005','Clasificación por SUCS','ASTM D2487',3,4,NULL,NULL),
+ ('LC-006','Gravedad Específica de Suelos Finos < N° 4','ASTM D854',3,3,1,NULL),
+ ('LC-007','Peso Volumétrico de Suelos Cohesivos (Parafina)','ASTM D7263',2,2,0.5,NULL),
+ ('LC-008','Densidad Máxima','ASTM D7382',2,2,5,NULL),
+ ('LC-009','Densidad Mínima','ASTM D4254',2,2,5,NULL),
+ ('LC-010','Medición de PH',NULL,0.5,0.5,NULL,NULL),
+ ('LC-011','Medición de turbidez',NULL,0.5,0.5,NULL,NULL),
+ ('LC-012','Medición de solidos suspendidos',NULL,1,1,NULL,NULL),
+ ('LC-013','Proctor Estándar','ASTM D698',3,3,35,NULL),
+ ('LC-014','Proctor Modificado','ASTM D1557',3,3,35,NULL),
+ ('LC-015','Compresión No Confinada en Suelos Cohesivos (incluye Gs)','ASTM D2166M',3,3,NULL,NULL),
+ ('LC-016','Triaxial UU Ø 2" — 3 especímenes','ASTM D2850',3,3,7,NULL),
+ ('LC-017','Triaxial UU Ø 2.8" — 3 especímenes','ASTM D2850',3,3,10,NULL),
+ ('LC-018','Triaxial UU Ø 4" — 3 especímenes','ASTM D2850',3,3,25,NULL),
+ ('LC-019','Triaxial UU Ø 6" — 3 especímenes','ASTM D2850',3,3,50,NULL),
+ ('LC-020','Triaxial CU Ø 2" — 3 especímenes','ASTM D4767',4,4,7,NULL),
+ ('LC-021','Triaxial CU Ø 2.8" — 3 especímenes','ASTM D4767',4,4,10,NULL),
+ ('LC-022','Triaxial CU Ø 4" — 3 especímenes','ASTM D4767',4,4,25,NULL),
+ ('LC-023','Triaxial CU Ø 6" — 3 especímenes','ASTM D4767',5,5,50,NULL),
+ ('LC-024','Triaxial CD Ø 2" — 3 especímenes','ASTM D7181',5,5,7,NULL),
+ ('LC-025','Triaxial CD Ø 2.8" — 3 especímenes','ASTM D7181',5,5,10,NULL),
+ ('LC-026','Triaxial CD Ø 4" — 3 especímenes','ASTM D7181',5,5,25,NULL),
+ ('LC-027','Triaxial CD Ø 6" — 3 especímenes','ASTM D7181',6,7,50,NULL),
+ ('LC-028','Corte Directo < N°4 (≤400 kPa, 3 especímenes)','ASTM D3080M',3,3,7,NULL),
+ ('LC-029','Pared Flexible (Suelo Cohesivo) Ø 2" — 1 especímen','ASTM D5084',3,5,2,NULL),
+ ('LC-030','Pared Flexible (Suelo Cohesivo) Ø 2.8" — 1 especímen','ASTM D5084',3,5,2,NULL),
+ ('LC-031','Pared Flexible (Suelo Cohesivo) Ø 4" — 1 especímen','ASTM D5084',3,5,2,NULL),
+ ('LC-032','Pared Flexible (Suelo Cohesivo) Ø 6" — 1 especímen','ASTM D5084',3,5,15,NULL),
+ ('LC-033','Consolidación Unidimensional hasta 600 kPa','ASTM D2435M',12,12,5,NULL),
+ ('LC-034','Consolidación Unidimensional hasta 1200 kPa','ASTM D2435M',12,12,5,NULL),
+ ('LC-035','Consolidación Unidimensional hasta 2400 kPa','ASTM D2435M',12,12,5,NULL),
+ ('LC-036','Expansión o Colapso Unidimensional — Método C','ASTM D4546',7,7,5,NULL),
+ ('LC-037','Sedimentación estática: Selección de floculante (15), optima dilución del relave, optima dosificación de floculante y densificación de relave',NULL,3,3,NULL,NULL),
+ ('LC-040','Centrifugado: Con y sin floculante, con 02 velocidades de tambor',NULL,4,4,NULL,NULL),
+ ('LC-041','Filtración al vacío: Selección de medio filtrante, 3 espesores de torta, 4 tiempos de secado.',NULL,4,4,NULL,NULL),
+ ('LC-043','Filtración a presión: selección de medio filtrante, 3 espesores de torta',NULL,4,4,NULL,NULL),
+ ('LC-045','Medición de tensión de fluencia 10 puntos, yield stress vs contenido de sólidos',NULL,1,1,NULL,NULL),
+ ('LC-047','Medición de slump para un contenido de sólidos, altura del cono 30 cm',NULL,1,1,NULL,NULL),
+ ('LC-048','Medición de slump para un contenido de sólidos, altura del cono 15 cm',NULL,1,1,NULL,NULL),
+ ('LC-049','Pruebas de exudación a un contenido de sólidos',NULL,1,1,NULL,NULL),
+ ('LC-050','UCS por diseño (Un contenido de sólidos, un contenido de cemento y 05 tiempos de curado: 7, 15, 28, 60 y 90 días) total 15 probetas 2"X 4". No incluye cemento.',NULL,7,90,NULL,NULL),
+ ('LC-051','Medición de contenido de humedad a 7, 15, 28, 60 y 90 días curado (por  diseño)',NULL,7,90,NULL,NULL),
+ ('LC-052','Medición de pH a las probetas  a 7, 15, 28, 60 y 90 días curado (por  diseño)',NULL,7,90,NULL,NULL),
+ ('LC-053','Celda de desecación: control de temperatura, humedad relativa y radiación.',NULL,20,20,NULL,NULL),
+ ('LC-054','Apertura de Tubo Shelby',NULL,NULL,NULL,NULL,'SER-001'),
+ ('LC-055','Preparación de Muestras para Relaves por 30kg',NULL,NULL,NULL,NULL,'SER-002'),
+ ('LC-056','Salud y Seguridad de Muestras para Relaves',NULL,NULL,NULL,NULL,'SER-003'),
+ ('LC-057','Eliminación de Muestras por 30kg',NULL,NULL,NULL,NULL,'SER-004'),
+ ('LC-058','Limite de Contracción',NULL,NULL,NULL,NULL,NULL)) AS d(codigo,nombre,norma,dias_minimos,dias_maximos,masa,servicio)
+WHERE c.codigo=d.codigo AND c.nombre=d.nombre;
+
+ END IF;
+END $$;

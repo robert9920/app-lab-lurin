@@ -52,8 +52,8 @@ for name in names:
             raise SystemExit(name + " debe estar vacía; no se modifican bases preexistentes.")
 
 with connect(names[0]) as db:
-    for file in ("01_schema.sql", "02_catalog.sql", "03_demo.sql"):
-        db.execute((ROOT / "sql" / file).read_text(encoding="utf-8"))
+    for file in ("api/tests/fixtures/schema_v9.sql", "sql/02_catalog.sql", "sql/03_demo.sql"):
+        db.execute((ROOT / file).read_text(encoding="utf-8"))
     expected = columns(db)
     assert db.execute("SELECT max(version) FROM migraciones_esquema").fetchone()[0] == 9
 

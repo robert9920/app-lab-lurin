@@ -25,6 +25,7 @@ export const labels = {
   TECH: "Técnico",
   CLIENT: "Cliente",
   ADMIN: "Administrador",
+  QUOTER: "Cotizador",
 };
 export function Badge({ state, children }) {
   return (

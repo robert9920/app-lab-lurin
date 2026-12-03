@@ -44,6 +44,8 @@ def main():
             "lab_lc_v9_unit_test",
             "lab_lc_v9_migration_test",
             "lab_lc_v9_clean_test",
+            "lab_lc_v10_unit_test",
+            "lab_lc_v10_migration_test",
         ):
             raise SystemExit(
                 "Este instalador solo admite lab_lc, lab_lc_v3 o una base ficticia de pruebas prevista."
@@ -65,9 +67,9 @@ def main():
                 conn.execute((sql_dir / "01_schema.sql").read_text(encoding="utf-8"))
             else:
                 version = conn.execute("SELECT max(version) FROM migraciones_esquema").fetchone()[0]
-                if version != 9:
+                if version != 10:
                     raise SystemExit(
-                        "Se requiere esquema 9. En versión 8 ejecuta SQL07 (conserva datos). En versión 7 ejecuta explícitamente SQL06: elimina datos operativos. "
+                        "Se requiere esquema 10. En versión 9 ejecuta SQL08. En versión 8 ejecuta SQL07 (conserva datos). En versión 7 ejecuta explícitamente SQL06: elimina datos operativos. "
                         "En versiones 3–6 aplica primero las secciones correspondientes de SQL05 hasta 7. "
                         "Respalda y detén los servidores. migrate NO ejecuta el reinicio."
                     )
@@ -79,7 +81,7 @@ def main():
         print(
             "Datos ficticios preparados; inicializa las contraseñas con password."
             if args.command == "demo"
-            else "Esquema 9 y catálogo preparados."
+            else "Esquema 10 y catálogo preparados."
         )
         return
     from pydantic import EmailStr, TypeAdapter

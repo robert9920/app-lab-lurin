@@ -44,6 +44,18 @@ app.get("/healthz", (_req, res) =>
   res.set("Cache-Control", "no-store").json({ ok: true }),
 );
 app.use(
+  "/api",
+  rateLimit({
+    windowMs: 60 * 1000,
+    limit: 300,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+      error: "Demasiadas solicitudes. Intenta nuevamente en unos momentos.",
+    },
+  }),
+);
+app.use(
   "/api/auth",
   rateLimit({
     windowMs: 15 * 60 * 1000,

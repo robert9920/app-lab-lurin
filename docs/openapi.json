@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Laboratorio Lara Consulting",
-    "version": "9.0.0",
+    "version": "10.0.0",
     "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. Los lotes de /work son transaccionales. Cada informe se hace visible al confirmar la carga."
   },
   "servers": [
@@ -48,13 +48,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -117,13 +125,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": []
@@ -159,13 +175,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -218,13 +242,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": []
@@ -260,13 +292,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -329,13 +369,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -407,13 +455,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -476,13 +532,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -554,13 +618,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -632,13 +704,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -701,13 +781,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -780,13 +868,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -920,13 +1016,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [],
@@ -963,13 +1067,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": []
@@ -1138,13 +1250,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -1304,13 +1424,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -1523,13 +1651,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -1573,13 +1709,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -1659,13 +1803,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -1738,13 +1890,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -1816,13 +1976,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -1894,13 +2062,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -1996,13 +2172,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -2139,13 +2323,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -2224,13 +2416,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [],
@@ -2267,13 +2467,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -2345,13 +2553,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -2423,13 +2639,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -2502,13 +2726,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -2614,13 +2846,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -2705,13 +2945,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -2832,13 +3080,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -2940,13 +3196,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -3000,13 +3264,21 @@
             "description": "Tipo de contenido incorrecto"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "description": "Error interno sin detalles sensibles"
           },
           "503": {
-            "description": "Catálogo de proyectos no disponible"
+            "description": "Dependencia o configuración no disponible"
           }
         },
         "parameters": [
@@ -3040,6 +3312,732 @@
             "description": "Obligatorio para labels: 1 a 200 UUID separados por comas, sin duplicados, recibidos y autorizados. PDF A4 2x4, etiquetas 95x68 mm."
           }
         ]
+      }
+    },
+    "/quotes": {
+      "get": {
+        "operationId": "quote_history_get",
+        "summary": "quote history",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          }
+        ],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER."
+      }
+    },
+    "/quotes/requests": {
+      "get": {
+        "operationId": "quote_requests_get",
+        "summary": "quote requests",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "selected",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "UUID; filtra únicamente dentro del alcance autorizado. selected obtiene la etiqueta de una opción al recargar."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          }
+        ],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER."
+      }
+    },
+    "/quotes/catalog": {
+      "get": {
+        "operationId": "quote_catalog_get",
+        "summary": "quote catalog",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER."
+      }
+    },
+    "/quotes/rules": {
+      "get": {
+        "operationId": "quote_rules_get",
+        "summary": "quote rules",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER."
+      },
+      "put": {
+        "operationId": "quote_rules_put",
+        "summary": "quote rules",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER. Control de versión y correlativo monotónico por prefijo.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteRules"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quotes/prepare": {
+      "get": {
+        "operationId": "prepare_quote_get",
+        "summary": "prepare quote",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER. request_id omitido prepara una cotización directa."
+      }
+    },
+    "/quotes/calculate": {
+      "post": {
+        "operationId": "calculate_quote_post",
+        "summary": "calculate quote",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quotes/issue": {
+      "post": {
+        "operationId": "issue_quote_post",
+        "summary": "issue quote",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER. Valida de nuevo alcance, reglas y cálculo. Reintentar con la misma clave recupera la misma emisión.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteIssue"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quotes/{qid}": {
+      "get": {
+        "operationId": "quote_detail_get",
+        "summary": "quote detail",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "qid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER."
+      }
+    },
+    "/quotes/{qid}/revisions/{did}/download": {
+      "get": {
+        "operationId": "download_quote_get",
+        "summary": "download quote",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "qid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "did",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER."
       }
     }
   },
@@ -3707,14 +4705,28 @@
                 "ADMIN",
                 "MANAGER",
                 "TECH",
-                "CLIENT"
+                "CLIENT",
+                "QUOTER"
               ],
               "type": "string"
             },
-            "maxItems": 4,
+            "maxItems": 5,
             "minItems": 1,
             "title": "Roles",
             "type": "array"
+          },
+          "job_title": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Job Title"
           },
           "phone": {
             "anyOf": [
@@ -3785,14 +4797,28 @@
                 "ADMIN",
                 "MANAGER",
                 "TECH",
-                "CLIENT"
+                "CLIENT",
+                "QUOTER"
               ],
               "type": "string"
             },
-            "maxItems": 4,
+            "maxItems": 5,
             "minItems": 1,
             "title": "Roles",
             "type": "array"
+          },
+          "job_title": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Job Title"
           },
           "active": {
             "title": "Active",
@@ -3869,6 +4895,96 @@
             "default": true,
             "title": "Active",
             "type": "boolean"
+          },
+          "min_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 0.1,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Days"
+          },
+          "max_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 0.1,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Days"
+          },
+          "reference_mass_kg": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.01,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reference Mass Kg"
+          },
+          "floor_price": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.01,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Floor Price"
+          },
+          "service_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "SER-001",
+                  "SER-002",
+                  "SER-003",
+                  "SER-004"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Service Code"
           }
         },
         "required": [
@@ -4787,6 +5903,518 @@
           "task_ids"
         ],
         "title": "AssaysResubmit",
+        "type": "object"
+      },
+      "QuoteRules": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "igv": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,4}0*$",
+                "type": "string"
+              }
+            ],
+            "title": "Igv"
+          },
+          "vigencia_dias": {
+            "maximum": 3650,
+            "minimum": 1,
+            "title": "Vigencia Dias",
+            "type": "integer"
+          },
+          "anticipo": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,4}0*$",
+                "type": "string"
+              }
+            ],
+            "title": "Anticipo"
+          },
+          "pago_dias": {
+            "maximum": 3650,
+            "minimum": 0,
+            "title": "Pago Dias",
+            "type": "integer"
+          },
+          "custodia_dias": {
+            "maximum": 3650,
+            "minimum": 0,
+            "title": "Custodia Dias",
+            "type": "integer"
+          },
+          "descuento_maximo": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,4}0*$",
+                "type": "string"
+              }
+            ],
+            "title": "Descuento Maximo"
+          },
+          "dias_muestra_adicional": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              }
+            ],
+            "title": "Dias Muestra Adicional"
+          },
+          "margen_externo": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,4}0*$",
+                "type": "string"
+              }
+            ],
+            "title": "Margen Externo"
+          },
+          "muestras_preparacion": {
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Muestras Preparacion",
+            "type": "integer"
+          },
+          "muestras_eliminacion": {
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Muestras Eliminacion",
+            "type": "integer"
+          },
+          "prefijo": {
+            "pattern": "^[A-Z0-9][A-Z0-9-]{0,22}-$",
+            "title": "Prefijo",
+            "type": "string"
+          },
+          "ultimo_correlativo": {
+            "maximum": 999999999,
+            "minimum": 0,
+            "title": "Ultimo Correlativo",
+            "type": "integer"
+          },
+          "numeracion_confirmada": {
+            "title": "Numeracion Confirmada",
+            "type": "boolean"
+          },
+          "version_tarifario": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Version Tarifario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "igv",
+          "vigencia_dias",
+          "anticipo",
+          "pago_dias",
+          "custodia_dias",
+          "descuento_maximo",
+          "dias_muestra_adicional",
+          "margen_externo",
+          "muestras_preparacion",
+          "muestras_eliminacion",
+          "prefijo",
+          "ultimo_correlativo",
+          "numeracion_confirmada",
+          "version_tarifario"
+        ],
+        "title": "QuoteRules",
+        "type": "object"
+      },
+      "QuoteHeader": {
+        "additionalProperties": false,
+        "properties": {
+          "customer": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Customer",
+            "type": "string"
+          },
+          "tax_id": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Tax Id",
+            "type": "string"
+          },
+          "contact": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Contact",
+            "type": "string"
+          },
+          "job_title": {
+            "default": "",
+            "maxLength": 150,
+            "title": "Job Title",
+            "type": "string"
+          },
+          "email": {
+            "default": "",
+            "maxLength": 254,
+            "title": "Email",
+            "type": "string"
+          },
+          "reference": {
+            "default": "",
+            "maxLength": 250,
+            "title": "Reference",
+            "type": "string"
+          },
+          "customer_request": {
+            "default": "Directo",
+            "maxLength": 150,
+            "title": "Customer Request",
+            "type": "string"
+          },
+          "prepared_by": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Prepared By",
+            "type": "string"
+          },
+          "approved_by": {
+            "default": "Michel BARBE / Gerente del Laboratorio",
+            "maxLength": 200,
+            "title": "Approved By",
+            "type": "string"
+          },
+          "issue_date": {
+            "format": "date",
+            "title": "Issue Date",
+            "type": "string"
+          },
+          "sample_count": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sample Count"
+          },
+          "mass_per_sample": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.1,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,1}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mass Per Sample"
+          },
+          "declared_days": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Declared Days"
+          }
+        },
+        "required": [
+          "issue_date"
+        ],
+        "title": "QuoteHeader",
+        "type": "object"
+      },
+      "QuoteLine": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "enum": [
+              "APPROVED",
+              "CATALOG",
+              "EXT"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "catalog_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Catalog Id"
+          },
+          "task_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Task Ids",
+            "type": "array"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "discount": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,4}0*$",
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Discount"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Description",
+            "type": "string"
+          },
+          "method": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Method",
+            "type": "string"
+          },
+          "supplier_cost": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.01,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Supplier Cost"
+          },
+          "max_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 0.1,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Days"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "QuoteLine",
+        "type": "object"
+      },
+      "QuoteInput": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Request Id"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quote Id"
+          },
+          "previous_revision": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Previous Revision",
+            "type": "integer"
+          },
+          "header": {
+            "$ref": "#/components/schemas/QuoteHeader"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLine"
+            },
+            "maxItems": 100,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "header"
+        ],
+        "title": "QuoteInput",
+        "type": "object"
+      },
+      "QuoteIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Request Id"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quote Id"
+          },
+          "previous_revision": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Previous Revision",
+            "type": "integer"
+          },
+          "header": {
+            "$ref": "#/components/schemas/QuoteHeader"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLine"
+            },
+            "maxItems": 100,
+            "title": "Lines",
+            "type": "array"
+          },
+          "calculation_token": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Calculation Token",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "exception_confirmed": {
+            "default": false,
+            "title": "Exception Confirmed",
+            "type": "boolean"
+          },
+          "exception_reason": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Exception Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "header",
+          "calculation_token",
+          "idempotency_key"
+        ],
+        "title": "QuoteIssue",
         "type": "object"
       },
       "EconomicSummary": {

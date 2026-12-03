@@ -1,0 +1,206 @@
+import json
+from io import BytesIO
+from uuid import uuid4
+
+import pytest
+from pypdf import PdfReader
+
+from database import execute, one
+from services import storage
+from test_workflow import RID, identity, invoke
+
+BANK_FIXTURE = [
+    {"bank": "BANCO FICTICIO", "account_type": "Dólares", "account": "111-222", "cci": "11122233344455566677"}
+]
+
+
+@pytest.fixture
+def quoter(db, monkeypatch):
+    monkeypatch.setenv("QUOTE_BANK_ACCOUNTS_JSON", json.dumps(BANK_FIXTURE))
+    user = one(
+        db,
+        "INSERT INTO usuarios(nombre,correo,roles,hash_contrasena) VALUES"
+        "('Cotizador de prueba',:email,ARRAY['QUOTER'],'!NOT_INITIALIZED') RETURNING *",
+        email=f"{uuid4()}@example.com",
+    )
+    return identity(db, user)
+
+
+def get_json(response, expected=200):
+    assert response.status_code == expected, response.get_body().decode()
+    return json.loads(response.get_body())
+
+
+def prepared(quoter, rid=None):
+    return get_json(invoke("prepare_quote", headers=quoter, params={"request_id": rid} if rid else {}))
+
+
+def payload(initial):
+    return {k: initial[k] for k in ("request_id", "quote_id", "previous_revision", "header", "lines")}
+
+
+def post(quoter, name, data):
+    return invoke(name, "POST", data, headers=quoter)
+
+
+def issue_payload(data, view):
+    return {**data, "calculation_token": view["calculation_token"], "idempotency_key": str(uuid4())}
+
+
+def confirmed_rules(db):
+    execute(db, "UPDATE reglas_cotizacion SET numeracion_confirmada=true WHERE id")
+
+
+def test_direct_calculation_and_issue(db, quoter):
+    confirmed_rules(db)
+    base = prepared(quoter)
+    assert base["header"]["customer"] == base["header"]["reference"] == ""
+    data = payload(base)
+    data["header"].update(
+        customer="Cliente <Ficticio>", issue_date="2026-12-02", sample_count=8, mass_per_sample="20"
+    )
+    assay = one(db, "SELECT id FROM catalogo_ensayos WHERE codigo='LC-002'")["id"]
+    service = one(db, "SELECT id FROM catalogo_ensayos WHERE codigo_servicio='SER-002'")["id"]
+    data["lines"] = [
+        {"source": "CATALOG", "catalog_id": str(assay), "quantity": 8},
+        {"source": "CATALOG", "catalog_id": str(service), "quantity": 4},
+        {
+            "source": "EXT",
+            "description": "Nombre técnico",
+            "method": "Método externo",
+            "quantity": 3,
+            "supplier_cost": "13.47",
+            "discount": ".11",
+            "max_days": "5",
+        },
+    ]
+    view = get_json(post(quoter, "calculate_quote", data))
+    assert [line["unit_price"] for line in view["lines"]] == ["27.00", "30.00", "14.99"]
+    assert view["estimated_days"] == 9
+    assert view["valid_until"] == "2026-12-17"
+    assert view["total_mass"] == "160.0" and view["service_suggestions"]["SER-002"] == 4
+    assert (view["subtotal"], view["tax"], view["total"]) == ("380.97", "68.57", "449.54")
+    issue_input = issue_payload(data, view)
+    assert post(quoter, "issue_quote", issue_input).status_code == 400
+    issue_input.update(exception_confirmed=True, exception_reason="Autorización documentada")
+    issued = get_json(post(quoter, "issue_quote", issue_input))
+    assert issued["code"] == "COT-26-105" and issued["revision"] == 1
+    assert get_json(post(quoter, "issue_quote", issue_input)) == issued
+    assert post(quoter, "issue_quote", {**issue_input, "exception_reason": "Otro"}).status_code == 409
+    result = invoke("download_quote", route={"qid": issued["quote_id"], "did": issued["id"]}, headers=quoter)
+    assert result.status_code == 200 and result.headers["Cache-Control"] == "no-store"
+    content = result.get_body()
+    text = "\n".join(p.extract_text() for p in PdfReader(BytesIO(content)).pages)
+    for phrase in ("Cliente <Ficticio>", "BANCO FICTICIO", "449.54", "Servicio tercerizado"):
+        assert phrase in text
+    for private in ("13.47", "Autorización documentada"):
+        assert private not in text
+    detail = get_json(invoke("quote_detail", route={"qid": issued["quote_id"]}, headers=quoter))
+    assert detail["latest"]["issuer_name"] == "Cotizador de prueba"
+    assert detail["latest"]["exception_reason"] == "Autorización documentada"
+    data.update(quote_id=issued["quote_id"], previous_revision=1)
+    changed = get_json(post(quoter, "calculate_quote", data))
+    next_issue = issue_payload(data, changed)
+    next_issue.update(exception_confirmed=True, exception_reason="Segunda revisión")
+    second = get_json(post(quoter, "issue_quote", next_issue))
+    assert second["code"] == issued["code"] and second["revision"] == 2
+    assert (
+        invoke(
+            "download_quote", route={"qid": issued["quote_id"], "did": issued["id"]}, headers=quoter
+        ).get_body()
+        == content
+    )
+    assert (
+        invoke("download_quote", route={"qid": str(uuid4()), "did": issued["id"]}, headers=quoter).status_code
+        == 404
+    )
+
+
+def test_preload_and_revalidate_linked_assays(db, quoter):
+    confirmed_rules(db)
+    execute(db, "UPDATE usuarios SET cargo='Geotecnia' WHERE correo='cliente@example.com'")
+    available = get_json(invoke("quote_requests", headers=quoter))
+    assert [row["id"] for row in available["items"]] == [RID]
+    base = prepared(quoter, RID)
+    assert base["header"]["tax_id"] == "DEMO-LARA"
+    assert base["header"]["job_title"] == "Geotecnia"
+    assert base["header"]["reference"] == "DEMO-001 · Recrecimiento demo"
+    first = base["lines"][0]
+    first["task_ids"] = first["task_ids"][:1]
+    data = payload(base)
+    data["lines"] = [first]
+    data["header"]["mass_per_sample"] = "5"
+    view = get_json(post(quoter, "calculate_quote", data))
+    assert view["lines"][0]["quantity"] == view["selected_samples"] == view["header"]["sample_count"] == 1
+    foreign = one(
+        db,
+        """SELECT a.id FROM ensayos_muestra a JOIN muestras m ON a.muestra_id=m.id
+        WHERE m.solicitud_id<>:rid LIMIT 1""",
+        rid=RID,
+    )
+    mixed = {**data, "lines": [{**first, "task_ids": [str(foreign["id"])]}]}
+    assert post(quoter, "calculate_quote", mixed).status_code == 409
+    execute(db, "UPDATE ensayos_muestra SET estado_ensayo='CANCELLED' WHERE id=:id", id=first["task_ids"][0])
+    assert post(quoter, "issue_quote", issue_payload(data, view)).status_code == 409
+    assert one(db, "SELECT count(*) n FROM cotizaciones")["n"] == 0
+    assert (
+        invoke(
+            "prepare_quote",
+            headers=quoter,
+            params={
+                "request_id": "40000000-0000-0000-0000-000000000003",
+            },
+        ).status_code
+        == 404
+    )
+
+
+def test_permissions_rules_changes_and_storage_retry(db, quoter, users, monkeypatch):
+    assert invoke("quote_history").status_code == 401
+    for account in ("admin", "jefe", "tecnico", "cliente"):
+        headers = identity(db, users[account])
+        assert invoke("quote_history", headers=headers).status_code == 403
+        assert (
+            invoke(
+                "download_quote", headers=headers, route={"qid": str(uuid4()), "did": str(uuid4())}
+            ).status_code
+            == 403
+        )
+    assert invoke("calculate_quote", "POST", {}, headers={"cookie": quoter["cookie"]}).status_code == 403
+    confirmed_rules(db)
+    data = payload(prepared(quoter))
+    row = one(db, "SELECT id FROM catalogo_ensayos WHERE codigo='LC-001'")
+    data["lines"] = [{"source": "CATALOG", "catalog_id": str(row["id"]), "quantity": 1}]
+    data["header"].update(customer="Cliente ficticio", sample_count=1, mass_per_sample="1.2")
+    view = get_json(post(quoter, "calculate_quote", data))
+    execute(db, "UPDATE catalogo_ensayos SET precio=15 WHERE id=:id", id=row["id"])
+    assert post(quoter, "issue_quote", issue_payload(data, view)).status_code == 409
+    view = get_json(post(quoter, "calculate_quote", data))
+    req = issue_payload(data, view)
+    with monkeypatch.context() as patch:
+
+        def fail(_key, _data):
+            raise OSError("Simulated private storage failure")
+
+        patch.setattr(storage, "put", fail)
+        assert post(quoter, "issue_quote", req).status_code == 500
+    assert one(db, "SELECT count(*) n FROM cotizaciones")["n"] == 0
+    issued = get_json(post(quoter, "issue_quote", req))
+    assert issued["code"] == "COT-26-105"
+
+
+def test_shared_api_quota_includes_existing_routes(db, quoter):
+    from database import limiter_engine
+    from security import digest
+
+    user = get_json(invoke("current_session", headers=quoter))["user"]
+    with limiter_engine().begin() as conn:
+        execute(
+            conn,
+            "UPDATE limites_intentos SET numero_intentos=120 WHERE clave_limite=:key",
+            key=digest("api:" + user["id"]),
+        )
+    for route in ("dashboard", "quote_history"):
+        response = invoke(route, headers=quoter)
+        assert response.status_code == 429
+        assert 1 <= int(response.headers["Retry-After"]) <= 60

@@ -262,11 +262,15 @@ class WorkOrder(Version):
         return value.upper()
 
 
+UserRole = Literal["ADMIN", "MANAGER", "TECH", "CLIENT", "QUOTER"]
+
+
 class UserCreate(Password):
     email: EmailStr
     organization_id: UUID | None = None
     name: str = Field(min_length=2, max_length=200)
-    roles: list[Literal["ADMIN", "MANAGER", "TECH", "CLIENT"]] = Field(min_length=1, max_length=4)
+    roles: list[UserRole] = Field(min_length=1, max_length=5)
+    job_title: str | None = Field(default=None, max_length=150)
     phone: str | None = Field(default=None, max_length=30)
 
 
@@ -275,7 +279,8 @@ class UserEdit(Model):
     email: EmailStr
     phone: str | None = Field(default=None, max_length=30)
     organization_id: UUID | None = None
-    roles: list[Literal["ADMIN", "MANAGER", "TECH", "CLIENT"]] = Field(min_length=1, max_length=4)
+    roles: list[UserRole] = Field(min_length=1, max_length=5)
+    job_title: str | None = Field(default=None, max_length=150)
     active: bool
 
 
@@ -286,3 +291,14 @@ class Catalog(Model):
     category: str = Field(default="Geotecnia", max_length=100)
     price: Decimal = Field(gt=0, allow_inf_nan=False, decimal_places=2)
     active: bool = True
+    min_days: Decimal | None = Field(default=None, ge=0.1, le=3650, decimal_places=2)
+    max_days: Decimal | None = Field(default=None, ge=0.1, le=3650, decimal_places=2)
+    reference_mass_kg: Decimal | None = Field(default=None, ge=0.01, le=100000, decimal_places=2)
+    floor_price: Decimal | None = Field(default=None, ge=0.01, le=100000000, decimal_places=2)
+    service_code: Literal["SER-001", "SER-002", "SER-003", "SER-004"] | None = None
+
+    @model_validator(mode="after")
+    def consistent_days(self):
+        if self.min_days is not None and self.max_days is not None and self.min_days > self.max_days:
+            raise ValueError("El plazo mínimo no puede superar el máximo.")
+        return self

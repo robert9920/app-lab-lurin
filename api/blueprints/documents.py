@@ -7,7 +7,7 @@ from blueprints.laboratory import SCOPE, page_result
 from database import one
 from errors import AppError
 from http_helpers import endpoint, uid
-from security import laboratory_access, request_access, require_role, scope_params, session
+from security import laboratory_access, rate_limit, request_access, require_role, scope_params, session
 from services import documents as d
 from services import storage
 from services.common import audit, touch
@@ -35,6 +35,7 @@ def pdf_response(content, name, inline=False):
 def upload(db, req):
     u, rid = session(db, req), uid(req.route_params["rid"])
     require_role(u, "MANAGER", "TECH")
+    rate_limit(f"pdf-upload:{u['id']}", maximum=10, minutes=15)
     try:
         version = int(req.headers.get("x-request-version", ""))
         if version < 1:
@@ -103,6 +104,7 @@ def reports(db, req):
 @endpoint
 def download(db, req):
     u = session(db, req)
+    rate_limit(f"pdf-read:{u['id']}", maximum=30, minutes=1)
     doc = one(db, "SELECT * FROM informes WHERE id=:id", id=uid(req.route_params["did"]))
     if not doc:
         raise AppError(404, "Informe no encontrado.")
@@ -117,6 +119,7 @@ def download(db, req):
 def print_document(db, req):
     u = session(db, req)
     require_role(u, "MANAGER", "TECH")
+    rate_limit(f"pdf-read:{u['id']}", maximum=30, minutes=1)
     kind = req.route_params["kind"]
     if kind not in ("receipt", "labels"):
         raise AppError(404, "Documento no disponible.")

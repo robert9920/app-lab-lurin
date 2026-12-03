@@ -1,5 +1,5 @@
 ---
-title: Laboratorio Lara Consulting · PostgreSQL v9
+title: Laboratorio Lara Consulting · PostgreSQL v10
 config:
   theme: neutral
 ---
@@ -21,6 +21,7 @@ erDiagram
         text_array roles
         boolean activo
         timestamptz creado_en
+        text cargo
     }
     catalogo_ensayos {
         uuid id PK
@@ -30,6 +31,11 @@ erDiagram
         text categoria
         numeric precio
         boolean activo
+        numeric dias_minimos
+        numeric dias_maximos
+        numeric masa_referencia_kg
+        numeric precio_piso
+        text codigo_servicio
     }
     solicitudes {
         uuid id PK
@@ -123,8 +129,52 @@ erDiagram
         integer version PK
         timestamptz aplicado_en
     }
+    reglas_cotizacion {
+        boolean id PK
+        integer version
+        numeric igv
+        integer vigencia_dias
+        numeric anticipo
+        integer pago_dias
+        integer custodia_dias
+        numeric descuento_maximo
+        numeric dias_muestra_adicional
+        numeric margen_externo
+        integer muestras_preparacion
+        integer muestras_eliminacion
+        text prefijo
+        bigint ultimo_correlativo
+        boolean numeracion_confirmada
+        text version_tarifario
+        uuid actualizado_por FK
+        timestamptz actualizado_en
+    }
+    cotizaciones {
+        uuid id PK
+        uuid solicitud_id FK
+        text codigo
+        text prefijo
+        bigint correlativo
+        uuid creado_por FK
+        timestamptz creado_en
+    }
+    revisiones_cotizacion {
+        uuid id PK
+        uuid cotizacion_id FK
+        integer revision
+        uuid clave_idempotencia
+        text huella_peticion
+        jsonb datos
+        text clave_archivo
+        text sha256
+        integer tamano_bytes
+        uuid emitido_por FK
+        timestamptz creado_en
+    }
     usuarios |o--o{ actividad : "autor_id"
     solicitudes |o--o{ actividad : "solicitud_id"
+    usuarios ||--o{ cotizaciones : "creado_por"
+    solicitudes |o--o{ cotizaciones : "solicitud_id"
     catalogo_ensayos ||--o{ ensayos_muestra : "ensayo_id"
     muestras ||--o{ ensayos_muestra : "muestra_id"
     usuarios |o--o{ ensayos_muestra : "tecnico_id"
@@ -132,6 +182,9 @@ erDiagram
     usuarios ||--o{ informes : "subido_por"
     usuarios |o--o{ muestras : "recibido_por"
     solicitudes ||--o{ muestras : "solicitud_id"
+    usuarios |o--o{ reglas_cotizacion : "actualizado_por"
+    cotizaciones ||--o{ revisiones_cotizacion : "cotizacion_id"
+    usuarios ||--o{ revisiones_cotizacion : "emitido_por"
     usuarios ||--o{ sesiones : "usuario_id"
     usuarios ||--o{ solicitudes : "creado_por"
     empresas ||--o{ solicitudes : "empresa_id"

@@ -1,14 +1,42 @@
-# Laboratorio Lara Consulting · esquema 9
+# Laboratorio Lara Consulting · esquema 10
 
-Aplicación de solicitudes, recepción, ensayos e informes. React JavaScript, Vite y Tailwind CSS en `client`; Python 3.12 y Azure Functions HTTP en `api`; PostgreSQL como persistencia real. Interfaz en español, fechas presentadas en America/Lima.
+Aplicación de solicitudes, recepción, ensayos, informes y cotizaciones. React JavaScript, Vite y Tailwind CSS en `client`. Python 3.12 y Azure Functions HTTP en `api`. PostgreSQL como persistencia real. Interfaz en español y fechas de Lima.
 
 ## Cambios y compatibilidad
 
-Producción conserva la base **lab_lc** y local **lab_lc_v3**. Los nombres JSON existentes se conservan mediante api/schema_names.py (por ejemplo weight → peso, easting/northing → coordenada_este/coordenada_norte). El número del esquema, ahora **9**, es independiente del nombre de la base. No se requiere crear otra base para actualizar. Hay once tablas; se retiraron `proyectos` y `miembros_proyecto`. El proyecto es un código de texto en `solicitudes.proyecto_id`, sin FK entre bases. `empresa_id` conserva la empresa de la solicitud aunque después se cambie la empresa del autor.
+Producción conserva la base **lab_lc** y local **lab_lc_v3**. El esquema **10** contiene catorce tablas. Los nombres JSON existentes se conservan mediante `api/schema_names.py`. El proyecto es un código de texto en `solicitudes.proyecto_id`, sin FK entre bases. `empresa_id` conserva la empresa de la solicitud aunque después se cambie la empresa del autor.
 
 El acceso sigue usando contraseña Argon2id, sesiones opacas y CSRF. El administrador crea usuarios y restablece contraseñas; no se envían correos ni enlaces. Sin MFA, invitaciones ni FERNET_KEY. Fernet cifraba secretos de funciones retiradas y nunca intervino en el hash de contraseñas. No se puede recuperar una contraseña del hash.
 
-## Actualizar esquema 8 a 9: borradores y comentarios
+## Cotizaciones
+
+1. En Administración, concede **Cotizador** (`QUOTER`) a quienes usarán el módulo. ADMIN y MANAGER no tienen acceso comercial por sí solos. Configura el cargo de cada usuario y el RUC en la empresa si quieres precargar estos datos.
+2. En **Cotizaciones → Reglas**, valida con jefatura el prefijo y último correlativo y marca la confirmación antes de emitir. Los valores iniciales propuestos son `COT-26-` y `104`. Las reglas son compartidas y quedan auditadas. El último número se verifica contra los correlativos ya usados.
+3. En **Nueva cotización**, selecciona una solicitud abierta con ensayos aprobados o inicia una directa. Para una vinculada, selecciona los ensayos por muestra y añade servicios si corresponde. Las directas permiten partidas del tarifario y tercerización EXT con costo de proveedor, método y descripción. El costo, margen, precio piso y motivo interno no aparecen en el PDF.
+4. Completa cliente, fecha, muestras, masa mínima y plazo. **Calcular** muestra el resultado en USD con IGV, vigencia, masas de referencia y sugerencias de preparación/eliminación. El plazo máximo de las partidas más los días por muestra adicional se redondea hacia arriba. Puedes ajustar el plazo declarado. Las excepciones de descuento o precio piso requieren confirmación y motivo.
+5. **Emitir PDF** guarda la revisión y abre el historial compartido. Descarga el documento para enviarlo por el canal habitual. Las revisiones mantienen el número de la serie y guardan todos los valores de emisión y su PDF privado. Cambiar precios o reglas solo afecta futuras emisiones. El módulo es independiente de aprobación técnica, recepción, ejecución y cierre.
+
+El PDF usa un formato fijo basado en la plantilla de Word, sin instalar Office ni usar un conversor. Las cuentas y CCI se cargan del Word mediante el ajuste privado `QUOTE_BANK_ACCOUNTS_JSON`. El formato de la variable y los pasos de publicación están en [deployment.md](docs/deployment.md).
+
+El catálogo conserva sus códigos y precios. SQL08 aporta datos técnicos de 53 equivalencias verificadas por nombre normalizado y utiliza los cuatro registros existentes de servicios. Cinco descripciones sin equivalencia demostrada requieren revisión manual. Administración permite editar plazos mínimo/máximo, masa de referencia para material menor a 1″, piso y clasificación de servicio. El cálculo usa los datos comerciales vigentes y congela los valores al emitir.
+
+### Autenticación y límites de la API
+
+Credencial de sesión opaca en cookie `HttpOnly`, `SameSite=Lax` y `Secure` en Azure. PostgreSQL valida vigencia, usuario activo y rol. Las escrituras requieren origen exacto y `X-CSRF-Token`. App Service agrega la Function Key en el proxy, fuera del navegador. La clave de Functions protege el acceso al servicio, mientras que la sesión y los permisos protegen los datos por usuario.
+
+| Nivel | Cupo inicial |
+|---|---|
+| Proxy App Service, por IP e instancia | 300 peticiones por minuto a `/api`, y 60 por 15 minutos a `/api/auth`. |
+| PostgreSQL, por cuenta | 10 intentos de login por correo cada 15 minutos, y 120 peticiones autenticadas por usuario por minuto. |
+| PostgreSQL, operaciones costosas por usuario | 6 emisiones por minuto, 30 descargas o impresiones por minuto en conjunto, 10 cargas de informes cada 15 minutos. |
+
+La API devuelve `429` con `Retry-After` expresado en segundos. Los contadores de PostgreSQL se comparten entre instancias y sobreviven a fallos de las operaciones. El cupo de IP del proxy es en memoria y se reinicia por instancia. Comprobar en Azure HTTPS y acceso de red a Functions.
+
+### Actualizar el esquema de 9 a 10
+
+Respalda base y archivos privados. Con la API detenida y la base en versión **9**, ejecuta solo [SQL 08](sql/08_cotizaciones.sql) como propietario. La migración conserva registros y correlativos. Verifica versión **10**, configura las cuentas bancarias en el backend y publica **api** y **client** desde VS Code. Para instalaciones nuevas, SQL01 instala directamente el esquema 10. No volver a ejecutar SQL06, que reinicia datos operativos. [Guía de publicación](docs/deployment.md)
+
+## Antecedente: actualizar esquema 8 a 9
 
 La actualización **conserva todos los datos y correlativos**. Azure sigue usando `lab_lc`; local `lab_lc_v3`.
 
@@ -39,7 +67,7 @@ La actualización **conserva todos los datos y correlativos**. Azure sigue usand
 5. Publicar **api** y **client** coordinadamente; conservar variables, origen, proxy, TLS, identidad Blob y comandos de inicio. **No se necesitan nuevas variables ni servicios Azure.** No mezclar paquetes anteriores con esquema 8. No ejecutar SQL01, demo ni SQL06 otra vez sobre esta instalación.
 6. Comprobar login conservado, precios, nueva solicitud sin título, coordenadas por muestra, selección de ensayos, aprobación, recepción e informe. Para revertir, restaurar conjuntamente base y paquetes anteriores.
 
-`python manage.py migrate` solo instala una base vacía o reconoce esquema 9; **no ejecuta actualizaciones ni SQL06/SQL07 automáticamente**. Las bases antiguas reciben instrucciones para la actualización explícita. Los PDF físicos anteriores permanecen privados en Blob/carpeta local; después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. No borrar un contenedor ni una carpeta completa que pueda contener documentos nuevos; la política de retención/versionado de Blob puede conservar versiones eliminadas.
+`python manage.py migrate` instala una base vacía o reconoce el esquema 10. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
 
 ## Catálogo y estimaciones económicas
 
@@ -65,7 +93,7 @@ Requisitos: Anaconda/Miniconda, PostgreSQL en ejecución, Python 3.12, Node.js 2
 
 ### Base vacía
 
-En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 9. **No ejecutar 05, 06 ni 07 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
+En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 10. **No ejecutar 05–08 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
 
 ### Ventana 1: backend
 
@@ -101,7 +129,7 @@ python manage.py bootstrap
 func start
 ```
 
-`migrate` instala una base vacía o reconoce esquema 9; no ejecuta actualizaciones destructivas. Una base anterior debe actualizarse explícitamente con las secciones pendientes de SQL05/SQL06 y SQL07, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
+`migrate` instala una base vacía o reconoce el esquema 10. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
 
 ### Ventana 2: frontend
 
@@ -237,7 +265,7 @@ npm test
 npm run build
 ```
 
-Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 9, por ejemplo lab_lc_v9_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
+Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 10, por ejemplo lab_lc_v10_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
 
 `scripts/verify_schema9.py` verifica instalación limpia y migración8→9 sin pérdida de registros usando únicamente lab_lc_v9_clean_test y lab_lc_v9_migration_test, vacías y locales. Configurar TEST_CLEAN_DATABASE_URL y TEST_MIGRATION_DATABASE_URL privados. Comprueba columnas, todos los registros, correlativos, versión y triggers, y rechaza repetir la migración.
 
@@ -404,6 +432,7 @@ Identidad, contacto, empresa y roles de acceso; no existen asignaciones a proyec
 | `roles` | `text_array` | Sí | `'{CLIENT}'::text[]` | — | Roles acumulables ADMIN, MANAGER, TECH y CLIENT. Debe existir al menos uno. |
 | `activo` | `boolean` | Sí | `true` | — | Registro habilitado. En usuarios, false impide el acceso. |
 | `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
+| `cargo` | `text` | No | `NULL` | — | Cargo opcional del usuario para completar la cabecera de cotizaciones vinculadas. |
 
 ### catalogo_ensayos
 
@@ -418,6 +447,11 @@ Catálogo editable; precio vigente en USD para estimaciones económicas, sin reg
 | `categoria` | `text` | Sí | `'Geotecnia'::text` | — | Grupo del ensayo para organizar el catálogo. |
 | `precio` | `numeric` | Sí | `Sin valor; debe suministrarse` | — | Precio vigente del ensayo en USD, obligatorio, finito, positivo y con máximo dos decimales; no es un precio histórico ni un pago. |
 | `activo` | `boolean` | Sí | `true` | — | Registro habilitado. En usuarios, false impide el acceso. |
+| `dias_minimos` | `numeric` | No | `NULL` | — | Plazo mínimo de referencia del tarifario, en días hábiles. |
+| `dias_maximos` | `numeric` | No | `NULL` | — | Plazo máximo hábil del tarifario. Participa en el plazo sugerido. |
+| `masa_referencia_kg` | `numeric` | No | `NULL` | — | Masa orientativa del ensayo en kg para material menor de 1 pulgada. |
+| `precio_piso` | `numeric` | No | `NULL` | — | Umbral opcional en USD para solicitar confirmación y motivo. |
+| `codigo_servicio` | `text` | No | `NULL` | — | Código SER opcional para clasificar comercialmente un servicio existente. |
 
 ### solicitudes
 
@@ -544,11 +578,68 @@ Contador compartido entre instancias para los intentos de acceso.
 
 ### migraciones_esquema
 
-Versiones instaladas, independientes del nombre de la base. El esquema actual es 9.
+Versiones instaladas, independientes del nombre de la base. El esquema actual es 10.
 
 | Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
 |---|---|---|---|---|---|
-| `version` | `integer` | Sí | `Sin valor; debe suministrarse` | PK | Versión instalada, PK. Instalación limpia: 9; las migraciones conservan también las versiones previas. |
+| `version` | `integer` | Sí | `Sin valor; debe suministrarse` | PK | Versión instalada, PK. Instalación limpia: 10. Las migraciones conservan también las versiones previas. |
 | `aplicado_en` | `timestamptz` | Sí | `now()` | — | Instante de instalación de la versión del esquema. |
+
+### reglas_cotizacion
+
+Configuración comercial y último correlativo de las cotizaciones.
+
+| Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
+|---|---|---|---|---|---|
+| `id` | `boolean` | Sí | `true` | PK | Clave booleana verdadera que garantiza una sola fila de reglas. |
+| `version` | `integer` | Sí | `1` | — | Número de versión. |
+| `igv` | `numeric` | Sí | `0.18` | — | Tasa de IGV como fracción del subtotal sin impuesto. |
+| `vigencia_dias` | `integer` | Sí | `15` | — | Días calendario que se suman a la fecha de emisión. |
+| `anticipo` | `numeric` | Sí | `0.50` | — | Anticipo como fracción del importe pactado. |
+| `pago_dias` | `integer` | Sí | `30` | — | Días calendario para pagar el saldo. |
+| `custodia_dias` | `integer` | Sí | `30` | — | Días calendario de custodia desde el informe. |
+| `descuento_maximo` | `numeric` | Sí | `0.10` | — | Fracción máxima de descuento sin confirmación excepcional. |
+| `dias_muestra_adicional` | `numeric` | Sí | `0.5` | — | Días hábiles que se suman por muestra posterior a la primera. |
+| `margen_externo` | `numeric` | Sí | `0.25` | — | Recargo sobre el costo del proveedor de una partida EXT. |
+| `muestras_preparacion` | `integer` | Sí | `2` | — | Muestras por unidad de preparación para sugerir cantidad de SER-002. |
+| `muestras_eliminacion` | `integer` | Sí | `2` | — | Muestras por unidad de eliminación para sugerir cantidad de SER-004. |
+| `prefijo` | `text` | Sí | `'COT-26-'::text` | — | Prefijo del número comercial. |
+| `ultimo_correlativo` | `bigint` | Sí | `104` | — | Último número emitido con el prefijo seleccionado; se protege con bloqueo. |
+| `numeracion_confirmada` | `boolean` | Sí | `false` | — | Confirmación registrada del prefijo y correlativo de arranque. |
+| `version_tarifario` | `text` | Sí | `'25/06/2026'::text` | — | Referencia editable a la versión comercial del tarifario. |
+| `actualizado_por` | `uuid` | No | `NULL` | usuarios.id | Usuario que guardó la configuración. |
+| `actualizado_en` | `timestamptz` | Sí | `now()` | — | Instante del último cambio de la solicitud o cualquiera de sus elementos. |
+
+### cotizaciones
+
+Serie numerada, directa o vinculada a una solicitud, con revisiones correlativas.
+
+| Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Sí | `gen_random_uuid()` | PK | Identificador interno del registro; no acredita acceso. |
+| `solicitud_id` | `uuid` | No | `NULL` | solicitudes.id | Solicitud de origen, única por serie. NULL si es directa. |
+| `codigo` | `text` | Sí | `Sin valor; debe suministrarse` | — | Número comercial único formado por el prefijo y el correlativo. |
+| `prefijo` | `text` | Sí | `Sin valor; debe suministrarse` | — | Prefijo del número comercial. |
+| `correlativo` | `bigint` | Sí | `Sin valor; debe suministrarse` | — | Número consecutivo al emitir la primera revisión. |
+| `creado_por` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Usuario que creó la solicitud. |
+| `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
+
+### revisiones_cotizacion
+
+Emisiones inmutables con cálculo, condiciones y referencia al PDF privado.
+
+| Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Sí | `gen_random_uuid()` | PK | Identificador interno del registro; no acredita acceso. |
+| `cotizacion_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | cotizaciones.id | Serie a la que pertenece esta emisión. |
+| `revision` | `integer` | Sí | `Sin valor; debe suministrarse` | — | Número de revisión emitida dentro de la serie. |
+| `clave_idempotencia` | `uuid` | Sí | `Sin valor; debe suministrarse` | — | Identificador único para recuperar una emisión ya registrada tras un reintento. |
+| `huella_peticion` | `text` | Sí | `Sin valor; debe suministrarse` | — | Huella del contenido para impedir reutilizar una clave con otros datos. |
+| `datos` | `jsonb` | Sí | `Sin valor; debe suministrarse` | — | Cabecera, partidas, cálculo, reglas aplicadas, emisor y excepción en la fecha de emisión. |
+| `clave_archivo` | `text` | Sí | `Sin valor; debe suministrarse` | — | Clave privada del archivo en Blob o en UPLOAD_DIR; nunca es una URL pública. |
+| `sha256` | `text` | Sí | `Sin valor; debe suministrarse` | — | Resumen SHA-256 del contenido para comprobación de integridad. |
+| `tamano_bytes` | `integer` | Sí | `Sin valor; debe suministrarse` | — | Tamaño del PDF en bytes, entre 1 y 20 MiB. |
+| `emitido_por` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Cuenta autenticada responsable de la emisión. |
+| `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
 
 <!-- END FIELD DICTIONARY -->
