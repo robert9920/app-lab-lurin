@@ -2547,6 +2547,12 @@ dd {
   margin: 0 0 18px;
   border: 0;
 }
+.card-title.work-panel-heading {
+  padding-inline: 0;
+  padding-top: 0;
+  padding-bottom: 12px;
+  margin: 0 0 12px;
+}
 .request-form .form-grid > .field {
   margin: 0;
 }
@@ -2894,6 +2900,34 @@ dd {
   max-width: 440px;
   margin: 0;
 }
+.quote-history-table {
+  min-width: 650px;
+}
+.quote-action-cell {
+  width: 1%;
+  white-space: nowrap;
+}
+.quote-action-cell .quote-actions {
+  flex-wrap: nowrap;
+}
+.quote-list-pager > span {
+  margin-inline-end: auto;
+}
+.admin-catalog-table {
+  min-width: 940px;
+}
+.admin-catalog-table .catalog-number {
+  text-align: right;
+}
+.admin-catalog-table td.catalog-number {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.admin-catalog-table th:last-child,
+.admin-catalog-table td:last-child {
+  width: 1%;
+  white-space: nowrap;
+}
 .quote-section-head {
   justify-content: space-between;
   margin-bottom: 16px;
@@ -2910,6 +2944,25 @@ dd {
 .quote-fields > .field,
 .quote-ext > .field {
   margin: 0;
+}
+.quote-rules-form .quote-fields {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.quote-rules-form .quote-fields > .field {
+  justify-content: space-between;
+}
+.quote-number-confirmation {
+  margin-top: 20px;
+}
+@media (max-width: 1050px) {
+  .quote-rules-form .quote-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 540px) {
+  .quote-rules-form .quote-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .quote-summary {
   margin: 18px 0 0;

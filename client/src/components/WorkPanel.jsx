@@ -75,7 +75,7 @@ export default function WorkPanel({ request, user, onDone, bulk = false }) {
   return (
     <>
       <ErrorBox>{error}</ErrorBox>
-      <div className="card-title">
+      <div className="card-title work-panel-heading">
         <h2>Ensayos y programación</h2>
         <span className="muted">
           {request.tasks.filter((t) => t.row_kind !== "sample_without_assays")

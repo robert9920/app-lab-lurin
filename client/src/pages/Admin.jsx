@@ -278,7 +278,9 @@ export default function Admin() {
         <section className="card admin-table results-panel" aria-busy={loading}>
           {loading && <Loading>Actualizando registros…</Loading>}
           <div className="table-scroll">
-            <table>
+            <table
+              className={tab === "catalog" ? "admin-catalog-table" : undefined}
+            >
               <thead>
                 <tr>
                   <th>Nombre</th>
@@ -296,7 +298,21 @@ export default function Admin() {
                         ? "Tipo Empresa"
                         : "Categoría"}
                   </th>
-                  {tab === "catalog" && <th>Precio (USD)</th>}
+                  {tab === "catalog" && (
+                    <>
+                      <th className="catalog-number">Precio (USD)</th>
+                      <th className="catalog-number">
+                        Plazo mínimo (días hábiles)
+                      </th>
+                      <th className="catalog-number">
+                        Plazo máximo (días hábiles)
+                      </th>
+                      <th className="catalog-number">
+                        Masa de referencia (kg)
+                      </th>
+                      <th className="catalog-number">Precio piso (USD)</th>
+                    </>
+                  )}
                   <th>Estado</th>
                   <th />
                 </tr>
@@ -304,7 +320,7 @@ export default function Admin() {
               <tbody>
                 {!filtered.length && (
                   <tr>
-                    <td colSpan={tab === "catalog" ? 6 : 5}>
+                    <td colSpan={tab === "catalog" ? 10 : 5}>
                       No hay registros con estos filtros.
                     </td>
                   </tr>
@@ -338,7 +354,21 @@ export default function Admin() {
                           : x.category}
                     </td>
                     {tab === "catalog" && (
-                      <td className="money-value">{formatMoney(x.price)}</td>
+                      <>
+                        <td className="catalog-number money-value">
+                          {formatMoney(x.price)}
+                        </td>
+                        <td className="catalog-number">{x.min_days ?? "—"}</td>
+                        <td className="catalog-number">{x.max_days ?? "—"}</td>
+                        <td className="catalog-number">
+                          {x.reference_mass_kg ?? "—"}
+                        </td>
+                        <td className="catalog-number money-value">
+                          {x.floor_price == null
+                            ? "—"
+                            : formatMoney(x.floor_price)}
+                        </td>
+                      </>
                     )}
                     <td>
                       <Badge state={x.active ? "OK" : "CANCELLED"}>

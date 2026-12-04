@@ -5,7 +5,7 @@
 - SQL08 migra de 9 a 10, sin reinicio. SQL01 instala 10. Las tres tablas nuevas conservan reglas, series y revisiones inmutables. Heredar los permisos de ejecución mínimos, conservar bases lab_lc/lab_lc_v3 y publicar api y client coordinadamente desde VS Code.
 - QUOTER es el único rol comercial. ADMIN asigna el permiso, sin obtener acceso al módulo. Cotizadores comparten historial y reglas. La búsqueda de origen solo devuelve enviadas abiertas con aprobados no cancelados. Mantener la privacidad de borradores, el alcance de rutas generales y flujo de laboratorio independiente.
 - Calcular con Decimal y redondeo Excel. Revalidar IDs aprobados, reglas, tarifario, versión e idempotencia antes de emitir. Guardar PDF privado en cotizaciones/ y datos de cada revisión. No enviar correo, pedir aceptación ni alterar OT o ejecución.
-- ReportLab reproduce el formato fijo de Word. Solo el backend lee QUOTE_BANK_ACCOUNTS_JSON y lo usa en el PDF. Excluir valores reales de Git, navegador, muestras y logs. Mantener el material de Extra fuera de publicación.
+- El PDF usa los elementos vectoriales exportados de Word en `api/data/quote-template.pdf`. `scripts/prepare_quote_template.py` prepara esa base sin marcadores ni cuentas. ReportLab rellena los campos y compone las tablas al emitir. Solo el backend lee QUOTE_BANK_ACCOUNTS_JSON. Excluir valores reales de Git, navegador, muestras y logs. Mantener el material de Extra fuera de publicación.
 - Sesión opaca revocable, CSRF/origen y Function Key privada. 300 por IP/minuto por instancia del proxy, 120 por usuario/minuto compartido en PostgreSQL. Emisión 6/min, lectura e impresión de PDF 30/min, carga de informes 10/15 min. Conservar límites previos de autenticación. Devolver 429 con Retry-After. Contadores con pool separado y acotado.
 - Pruebas de esquema 10 solo en bases ficticias locales lab_lc_v10_unit_test y lab_lc_v10_migration_test. Generar OpenAPI, Mermaid/SVG y diccionario desde la base ficticia.
 
@@ -70,7 +70,7 @@ Desde client: npm ci, npm run dev, npm run lint, npm test, npm run build. Desde 
 
 scripts/export_contracts.py exporta desde esquema 10 instalado (solo lectura) diccionario completo README, Mermaid, schema-columns y OpenAPI. Regenerar SVG y verificar visualmente. README explica cada campo, instalación y reglas; docs/deployment.md actualización/publicación/respaldos; docs/verification.md resultados reales y pendientes.
 
-Revisar .gitignore, .funcignore y client/.vscode/settings.json de forma independiente. No publicar entornos Windows, cachés, .local, secretos ni PDF. Incluir lockfiles y certificados públicos api/certs. No alterar proxy/infra ya desplegada sin necesidad. Functions AuthLevel.FUNCTION; proxy privado App Service. No afirmar Azure verificado por pruebas locales.
+Revisar .gitignore, .funcignore y client/.vscode/settings.json de forma independiente. Excluir entornos Windows, cachés, .local, secretos y PDF operativos. Incluir lockfiles, certificados públicos de api/certs y la base sanitizada de cotización `api/data/quote-template.pdf`. No alterar proxy/infra ya desplegada sin necesidad. Functions AuthLevel.FUNCTION; proxy privado App Service. No afirmar Azure verificado por pruebas locales.
 
 ## Presentación y contratos
 

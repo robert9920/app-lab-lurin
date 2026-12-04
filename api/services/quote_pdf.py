@@ -1,33 +1,45 @@
+"""Compose an issued PDF from vector fragments exported by Word."""
+
+import unicodedata
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
-from xml.sax.saxutils import escape
 
-from reportlab.graphics.barcode.qr import QrCodeWidget
-from reportlab.graphics.shapes import Drawing
+from pypdf import PdfReader, PdfWriter
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.platypus import (
-    CondPageBreak,
-    Image,
-    KeepTogether,
-    LongTable,
-    Paragraph,
-    SimpleDocTemplate,
-    Spacer,
-    TableStyle,
-)
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen.canvas import Canvas
 
-BRAND = colors.HexColor("#9e2032")
-PALE = colors.HexColor("#f9e8ec")
-INK = colors.HexColor("#253046")
+from errors import AppError
+
+TEMPLATE = Path(__file__).resolve().parents[1] / "data" / "quote-template.pdf"
+ARIAL = "QuoteArial"
+BOLD = "QuoteArialBold"
+ITALIC = "QuoteArialItalic"
+RED = colors.HexColor("#c00000")
+GRAY = colors.HexColor("#595959")
+GRID = colors.HexColor("#d9d9d9")
+OUTLINE = colors.HexColor("#bfbfbf")
+LIGHT_GRAY = colors.HexColor("#f2f2f2")
 MAP = "https://www.google.com/maps?q=-12.270035,-76.821993"
+MARGIN = 56.64
+RIGHT = 538.69
+TOP = 80
+BOTTOM = 781
+LEADING = 10.8
+
+ASSAY_COLUMNS = (56.76, 82.94, 126.98, 355.87, 386.95, 456.91, 538.89)
+SERVICE_COLUMNS = (56.76, 82.94, 126.98, 315.88, 355.87, 386.95, 456.91, 538.89)
+BANK_COLUMNS = (56.76, 161.96, 281.99, 408.91, 538.89)
+CUSTOMER_COLUMNS = (56.88, 144.38, 297.89, 385.39, 538.90)
+SIGNATURE_COLUMNS = (56.88, 297.89, 538.90)
 
 
 def pct(fraction):
-    return format((Decimal(fraction) * 100).normalize(), "f") + " %"
+    return format((Decimal(fraction) * 100).normalize(), "f")
 
 
 def usd(value):
@@ -35,308 +47,329 @@ def usd(value):
 
 
 def format_date(value):
-    return (
-        value.strftime("%d/%m/%Y")
-        if isinstance(value, date)
-        else date.fromisoformat(value).strftime("%d/%m/%Y")
-    )
+    value = value if isinstance(value, date) else date.fromisoformat(value)
+    return value.strftime("%d/%m/%Y")
+
+
+@lru_cache(maxsize=1)
+def template_bytes():
+    try:
+        return TEMPLATE.read_bytes()
+    except OSError:
+        raise AppError(503, "La plantilla PDF de cotización no está disponible.") from None
+
+
+@lru_cache(maxsize=1)
+def install_fonts():
+    page = PdfReader(BytesIO(template_bytes())).pages[-1]
+    fonts = page["/Resources"]["/Font"]
+    for key, registered in (("/ArialMT", ARIAL), ("/Arial-BoldMT", BOLD), ("/Arial-ItalicMT", ITALIC)):
+        font = fonts[key]
+        if "/DescendantFonts" in font:
+            font = font["/DescendantFonts"][0].get_object()
+        program = font["/FontDescriptor"]["/FontFile2"].get_data()
+        pdfmetrics.registerFont(TTFont(registered, BytesIO(program)))
+
+
+def clean_text(value):
+    return " ".join(unicodedata.normalize("NFC", str(value or "")).split())
+
+
+def wrap(text, width, font, size):
+    """Fit a cell both for ordinary words and for long unbroken references."""
+    lines = []
+    line = ""
+    for word in clean_text(text).split():
+        candidate = f"{line} {word}" if line else word
+        if pdfmetrics.stringWidth(candidate, font, size) <= width:
+            line = candidate
+            continue
+        if line:
+            lines.append(line)
+            line = ""
+        for character in word:
+            if line and pdfmetrics.stringWidth(line + character, font, size) > width:
+                lines.append(line)
+                line = ""
+            line += character
+    return [*lines, line] if line or not lines else lines
+
+
+class Layout:
+    def __init__(self, template):
+        self.template = template
+        self.width = float(template.pages[0].mediabox.width)
+        self.height = float(template.pages[0].mediabox.height)
+        self.blocks = {
+            str(p["/QuoteFragment"]).lstrip("/"): p for p in template.pages if "/QuoteFragment" in p
+        }
+        self.stream = BytesIO()
+        self.draw = Canvas(self.stream, pagesize=(self.width, self.height), pdfVersion=(1, 7))
+        self.pages = [[]]
+        self.y = TOP
+
+    def new_page(self):
+        self.draw.showPage()
+        self.pages.append([])
+        self.y = TOP
+
+    def space(self, height):
+        if self.y + height > BOTTOM:
+            self.new_page()
+            return True
+        return False
+
+    def top(self, key):
+        return self.height - float(self.blocks[key].cropbox.top)
+
+    def block_height(self, key):
+        return float(self.blocks[key].cropbox.height)
+
+    def place(self, key):
+        """Keep the original Word vector objects in their measured coordinates."""
+        height = self.block_height(key)
+        self.space(height)
+        origin = self.y
+        shift = origin - self.top(key)
+        self.pages[-1].append((self.blocks[key], -shift))
+        self.y += height
+        return shift
+
+    def text(self, text, x, baseline, *, size=8.04, font=ARIAL, color=colors.black, align="left"):
+        self.draw.setFont(font, size)
+        self.draw.setFillColor(color)
+        draw = {
+            "left": self.draw.drawString,
+            "right": self.draw.drawRightString,
+            "center": self.draw.drawCentredString,
+        }[align]
+        draw(x, self.height - baseline, str(text))
+
+    def rows(self, texts, x, baseline, *, size=8.04, font=ARIAL, color=colors.black, align="left"):
+        for index, line in enumerate(texts):
+            self.text(line, x, baseline + index * LEADING, size=size, font=font, color=color, align=align)
+
+    def grid(self, columns, top, height, shaded=(), border=GRID):
+        """Use the red table headers from Word and continue their ruled body."""
+        for idx, (left, right) in enumerate(zip(columns, columns[1:])):
+            if idx in shaded:
+                self.draw.setFillColor(LIGHT_GRAY)
+                self.draw.rect(left, self.height - top - height, right - left, height, fill=1, stroke=0)
+        self.draw.setStrokeColor(border)
+        self.draw.setLineWidth(0.48)
+        bottom = self.height - top - height
+        self.draw.line(columns[0], bottom, columns[-1], bottom)
+        for x in columns:
+            self.draw.line(x, self.height - top, x, bottom)
+
+    def customer(self, key, left, right, baseline):
+        font, size = (ARIAL, 8.04) if key == "currency" else (BOLD, 9)
+        a = wrap(left, 144, font, size)
+        b = wrap(right, 144, font, size)
+        extra = LEADING * (max(len(a), len(b)) - 1)
+        self.space(self.block_height(key) + extra)
+        shift = self.place(key)
+        if key == "currency":
+            # This row ends the Word table, so it owns its moving bottom rule.
+            self.grid(CUSTOMER_COLUMNS, self.y - 0.48, extra + 0.24, (0, 2), OUTLINE)
+        elif extra:
+            self.grid(CUSTOMER_COLUMNS, self.y - 0.25, extra + 0.25, (0, 2))
+        self.y += extra
+        self.rows(a, 148.58, baseline + shift, font=font, size=size)
+        self.rows(b, 389.59, baseline + shift, font=font, size=size)
+
+    def rich_line(self, lead, content, x, baseline, shift, width=None):
+        """Preserve the Word line's bold lead and use the same font on the following text."""
+        self.text(lead, x, baseline + shift, font=BOLD, size=9)
+        x_after = x + pdfmetrics.stringWidth(lead, BOLD, 9)
+        right = width or RIGHT
+        # The numerical substitutions are shorter than the markers. Wrap with
+        # a hanging start if the original paragraph occupies two lines.
+        first, *remaining = wrap(content, right - x_after, ARIAL, 9)
+        self.text(first, x_after, baseline + shift, size=9)
+        if remaining:
+            self.rows(wrap(" ".join(remaining), right - x, ARIAL, 9), x, baseline + LEADING + shift, size=9)
+
+    def quote_lines(self, section, entries, service=False):
+        columns = SERVICE_COLUMNS if service else ASSAY_COLUMNS
+        minimum = 14.55 if service else 25.26
+        prepared = []
+        for item, row in entries:
+            w = columns[3] - columns[2] - 8
+            main = wrap(row["description"], w, BOLD, 8.04)
+            detail = []
+            if not service and row.get("method"):
+                detail.extend(wrap(row["method"], w, ITALIC, 7.56))
+            if not service and row["code"] == "EXT":
+                detail.extend(wrap("Servicio tercerizado – ver punto 7.5", w, ITALIC, 7.56))
+            code = wrap(row["code"], columns[2] - columns[1] - 8, ARIAL, 8.04)
+            lines = max(len(main) + len(detail), len(code))
+            height = max(minimum, 3.75 + LEADING * lines)
+            prepared.append((item, row, main, detail, code, height))
+        self.space(self.block_height(section) + (prepared[0][-1] if prepared else minimum))
+        self.place(section)
+        if not prepared:
+            self.grid(columns, self.y, minimum)
+            self.y += minimum
+        for item, row, main, detail, code, height in prepared:
+            if self.space(height):
+                self.place(section)
+            y = self.y
+            self.grid(columns, y, height)
+            center = y + height / 2 + 2.75
+            baseline = y + min(10.4, height - 3)
+            self.text(item, (columns[0] + columns[1]) / 2, center, align="center")
+            self.rows(code, columns[1] + 4.3, baseline)
+            self.rows(main, columns[2] + 4.2, baseline, font=BOLD)
+            self.rows(
+                detail, columns[2] + 4.2, baseline + len(main) * LEADING, font=ITALIC, color=GRAY, size=7.56
+            )
+            if service:
+                self.text(row["unit"], (columns[3] + columns[4]) / 2, center, align="center")
+            self.text(row["quantity"], (columns[-4] + columns[-3]) / 2, center, align="center")
+            self.text(usd(row["unit_price"]), columns[-2] - 4.2, center, align="right")
+            self.text(usd(row["amount"]), columns[-1] - 4.2, center, align="right")
+            self.y += height
+
+    def bank_rows(self, accounts):
+        for account in accounts:
+            cells = [
+                wrap(account[key], x1 - x0 - 8.4, BOLD if i == 0 else ARIAL, 8.04)
+                for i, (key, x0, x1) in enumerate(
+                    zip(("bank", "account_type", "account", "cci"), BANK_COLUMNS, BANK_COLUMNS[1:])
+                )
+            ]
+            height = 14.375 + (max(map(len, cells)) - 1) * LEADING
+            self.space(height)
+            self.grid(BANK_COLUMNS, self.y, height)
+            for i, (lines, left) in enumerate(zip(cells, BANK_COLUMNS)):
+                self.rows(lines, left + 4.3, self.y + 9.8, font=BOLD if i == 0 else ARIAL)
+            self.y += height
+
+    def finish(self, code, revision):
+        overlay = PdfReader(BytesIO(self.draw.getpdfdata()))
+        writer = PdfWriter()
+        total = len(self.pages)
+        for number, (content, overlay_page) in enumerate(zip(self.pages, overlay.pages), 1):
+            target = writer.add_blank_page(width=self.width, height=self.height)
+            target.merge_page(self.template.pages[0])
+            for block, offset in content:
+                target.merge_translated_page(block, 0, offset)
+            target.merge_page(overlay_page)
+            frame = BytesIO()
+            label = Canvas(frame, pagesize=(self.width, self.height))
+            label.setFont(BOLD, 7.56)
+            label.setFillColor(RED)
+            label.drawRightString(RIGHT, self.height - 50.0, f"{code} · Rev. {revision}")
+            label.setFillColor(GRAY)
+            label.setFont(ARIAL, 6.48)
+            label.drawRightString(RIGHT, self.height - 811.4, f"Página {number} de {total}")
+            label.save()
+            target.merge_page(PdfReader(frame).pages[0])
+        writer.add_metadata({"/Title": f"Cotización {code} · R{revision}", "/Author": "Lara Consulting"})
+        writer.compress_identical_objects()
+        result = BytesIO()
+        writer.write(result)
+        return result.getvalue()
 
 
 def render(view, rules, bank_accounts):
-    stream = BytesIO()
-    styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle("Text", fontName="Helvetica", fontSize=9, leading=12.8, textColor=INK))
-    styles.add(ParagraphStyle("Cell", parent=styles["Text"], fontSize=8.5, leading=11))
-    styles.add(ParagraphStyle("TableHead", parent=styles["Cell"], fontName="Helvetica-Bold", textColor=BRAND))
-    styles.add(
-        ParagraphStyle(
-            "Section",
-            parent=styles["Heading2"],
-            fontSize=11,
-            textColor=BRAND,
-            spaceBefore=15,
-            spaceAfter=6,
-            keepWithNext=True,
-        )
-    )
-    styles["Title"].textColor = BRAND
-    styles.add(ParagraphStyle("TableSection", parent=styles["Section"], keepWithNext=False))
-
-    def p(value, style="Text"):
-        return Paragraph(
-            escape(str(value if value not in (None, "") else "—")).replace("\n", "<br/>"), styles[style]
-        )
-
-    def table(items, widths, heading=False):
-        grid = LongTable(items, colWidths=widths, repeatRows=int(heading), hAlign="LEFT")
-        commands = [
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 7),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 7),
-            ("TOPPADDING", (0, 0), (-1, -1), 6),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ("ROWBACKGROUNDS", (0, 0), (-1, -1), [colors.white, colors.HexColor("#f8f8fa")]),
-            ("LINEBELOW", (0, -1), (-1, -1), 0.35, colors.HexColor("#d6c8cd")),
-        ]
-        if heading:
-            commands.append(("BACKGROUND", (0, 0), (-1, 0), PALE))
-        grid.setStyle(TableStyle(commands))
-        return grid
-
+    install_fonts()
+    layout = Layout(PdfReader(BytesIO(template_bytes())))
     code = view["quote_code"]
-    revision = view["revision"]
     h = view["header"]
-    doc = SimpleDocTemplate(
-        stream,
-        pagesize=A4,
-        leftMargin=36,
-        rightMargin=36,
-        topMargin=55,
-        bottomMargin=43,
-        title=f"Cotización {code} · R{revision}",
-        author="Lara Consulting",
-    )
-    width = doc.width - 12
-    logo = Path(__file__).resolve().parents[1] / "data" / "logo.png"
-    parts = [Image(str(logo), width=125, height=37, hAlign="LEFT")] if logo.exists() else []
-    parts += [
-        p(f"Cotización {code}", "Title"),
-        p("Lara Consulting & Engineering S.A.C. · RUC 20601669626 · Lurín, Lima"),
-        Spacer(1, 9),
-    ]
-    info = [
-        ("Cliente", h["customer"]),
-        ("RUC", h["tax_id"]),
-        ("Atención", h["contact"]),
-        ("Cargo / correo", " · ".join(v for v in (h["job_title"], h["email"]) if v)),
-        ("Proyecto / referencia", h["reference"]),
-        ("Solicitud del cliente", h["customer_request"]),
-        ("Fecha de emisión", format_date(h["issue_date"])),
-        (
-            "Vigencia de la oferta",
-            f"{rules['vigencia_dias']} días calendario · hasta {format_date(view['valid_until'])}",
-        ),
-        ("Moneda", "Dólares americanos (USD)"),
-        ("Elaborado por", h["prepared_by"]),
-        ("Aprobado por", h["approved_by"]),
-    ]
-    parts.append(
-        table([[p(k, "TableHead"), p(" ".join(v.split()), "Cell")] for k, v in info], [115, width - 115])
-    )
-    for kind, title in [
-        ("ASSAY", "1. Ensayos cotizados"),
-        ("SERVICE", "2. Preparación, manejo y disposición de muestras"),
-    ]:
-        heading = [
-            "Ítem",
-            "Código",
-            "Ensayo" if kind == "ASSAY" else "Concepto",
-            *(["Unidad"] if kind == "SERVICE" else []),
-            "Cant.",
-            "P. unitario",
-            "Importe",
-        ]
-        grid = [[p(label, "TableHead") for label in heading]]
-        for i, line in enumerate(view["lines"], 1):
-            if line["kind"] != kind:
-                continue
-            desc = " ".join(line["description"].split())
-            if line["method"]:
-                desc += "\n" + " ".join(line["method"].split())
-            if line["code"] == "EXT":
-                desc += "\nServicio tercerizado — ver punto 7.5"
-            cols = [
-                i,
-                line["code"],
-                desc,
-                *([line["unit"]] if kind == "SERVICE" else []),
-                line["quantity"],
-                usd(line["unit_price"]),
-                usd(line["amount"]),
-            ]
-            grid.append([p(x, "Cell") for x in cols])
-        if len(grid) == 1:
-            parts.extend([p(title, "Section"), p("Sin partidas de este tipo.")])
-        else:
-            fixed = [32, 59, *([58] if kind == "SERVICE" else []), 42, 73, 74]
-            widths = [*fixed[:2], width - sum(fixed), *fixed[2:]]
-            _, first_rows = table(grid[:2], widths, heading=True).wrap(width, A4[1])
-            parts.extend([CondPageBreak(first_rows + 40), p(title, "TableSection")])
-            parts.append(table(grid, widths, heading=True))
 
-    totals = [
-        ("Subtotal ensayos", "subtotal_assays"),
-        ("Subtotal preparación y manejo", "subtotal_services"),
-        ("Subtotal sin IGV", "subtotal"),
-        (f"IGV ({pct(rules['igv'])})", "tax"),
-        ("Total a pagar (USD, IGV incluido)", "total"),
-    ]
-    parts += [
-        Spacer(1, 8),
-        KeepTogether(
-            [
-                table(
-                    [[p(label, "TableHead"), p(usd(view[key]), "Cell")] for label, key in totals],
-                    [width - 95, 95],
-                )
-            ]
-        ),
-        Spacer(1, 5),
-        p(
-            "Los conceptos del cuadro 2 son necesarios para ejecutar los ensayos cotizados y forman parte indivisible "
-            "del alcance. El precio ofertado corresponde al conjunto y no admite la supresión parcial de líneas."
-        ),
-        p("3. Muestra requerida", "Section"),
-        table(
-            [
-                [
-                    p(x, "TableHead")
-                    for x in ("N° de muestras", "Masa mínima seca por muestra (kg)", "Masa total (kg)")
-                ],
-                [
-                    p(x, "Cell")
-                    for x in (h["sample_count"], f"{h['mass_per_sample']:.1f}", f"{view['total_mass']:.1f}")
-                ],
-            ],
-            [95, width - 195, 100],
-            heading=True,
-        ),
-        Spacer(1, 5),
-        p(
-            "La identificación, procedencia y trazabilidad de cada muestra se consignan en la cadena de custodia "
-            "emitida por el cliente. Las muestras deben remitirse en envases cerrados que eviten pérdida de humedad "
-            "y contaminación cruzada. Máximo 25 kg por envase."
-        ),
-        p(
-            "Si el material recibido es menor a la masa indicada, el laboratorio comunicará por escrito qué ensayos "
-            "no pueden ejecutarse. El material adicional que se remita con posterioridad reinicia el cómputo del plazo "
-            "para los ensayos afectados."
-        ),
-        Spacer(1, 6),
-        p("Envío de muestras", "TableHead"),
-        p(
-            "Laboratorio de Lara Consulting & Engineering S.A.C. · Urbanización Lúcumo, Avenida El Tesoro II Etapa, "
-            "Mz. A1 Lote 15, Lurín, Lima. Recepción de lunes a viernes de 08:00 a 12:00 y 13:00 a 16:00 horas. "
-            "Coordinar la recepción con al menos 24 horas de anticipación."
-        ),
-        Paragraph(f'<a href="{MAP}" color="#9e2032">Abrir la ubicación en Google Maps</a>', styles["Text"]),
-    ]
-    qr = QrCodeWidget(MAP)
-    x1, y1, x2, y2 = qr.getBounds()
-    size = 47
-    drawing = Drawing(size, size, transform=[size / (x2 - x1), 0, 0, size / (y2 - y1), 0, 0])
-    drawing.add(qr)
-    parts.append(drawing)
-    parts += [
-        p("4. Plazo de entrega", "Section"),
-        p(
-            f"Plazo estimado: {h['declared_days']} días hábiles, computados desde el día hábil siguiente al "
-            "cumplimiento de las condiciones de inicio. Días hábiles son de lunes a viernes, excluyendo feriados. "
-            "El plazo incluye la revisión y emisión del informe."
-        ),
-        p(
-            "Condiciones de inicio: aceptación escrita de esta cotización y orden de servicio, recepción conforme "
-            "y suficiente de la totalidad de las muestras, instrucciones técnicas completas y abono del anticipo "
-            "pactado. El laboratorio confirmará por escrito el cumplimiento de estas condiciones e informará la fecha "
-            "de inicio programada."
-        ),
-        p(
-            "El plazo corresponde exclusivamente al alcance cotizado y está sujeto a confirmación de disponibilidad "
-            "de equipos al momento de la aceptación. Muestras no conformes, información pendiente, ampliaciones del "
-            "alcance o verificaciones técnicas adicionales pueden modificarlo. En tal caso se comunicará la causa, "
-            "el trabajo afectado y la nueva estimación. Una fecha fija de entrega requiere acuerdo expreso por escrito."
-        ),
-        p("5. Forma de pago", "Section"),
-        p(
-            f"{pct(rules['anticipo'])} de anticipo contra aceptación u orden de servicio. Saldo contra entrega "
-            f"del informe, pagadero en {rules['pago_dias']} días calendario desde la recepción de la factura electrónica."
-        ),
-        p(
-            "Medio de pago: transferencia bancaria a las cuentas indicadas. No se aceptan pagos en efectivo ni a "
-            "cuentas distintas de las de esta cotización. Si el pago se efectúa en soles, se aplicará el tipo de cambio "
-            "venta publicado por la SBS en la fecha de pago. La factura electrónica se emite a nombre del cliente "
-            "indicado en el encabezado."
-        ),
-        p(
-            "Sin orden de servicio aceptada y sin el anticipo abonado, el servicio no se inicia y las muestras "
-            "permanecen en custodia sin ser procesadas."
-        ),
-        Spacer(1, 6),
-        table(
-            [
-                [p(x, "TableHead") for x in ("Banco", "Tipo de cuenta", "N° de cuenta", "CCI")],
-                *[
-                    [p(a[k], "Cell") for k in ("bank", "account_type", "account", "cci")]
-                    for a in bank_accounts
-                ],
-            ],
-            [99, 109, 112, width - 320],
-            heading=True,
-        ),
-        p("6. Exclusiones", "Section"),
-    ]
-    exclusions = [
-        "Muestreo en campo, transporte, embalaje y seguro de las muestras hasta el laboratorio. La representatividad "
-        "del material es responsabilidad del cliente.",
-        "Los precios unitarios excluyen IGV. El cuadro de totales incluye el IGV aplicable. No incluye otros tributos, "
-        "aranceles ni retenciones aplicables.",
-        "Ensayos de repetición originados por muestra insuficiente, no representativa, mal rotulada o deteriorada en tránsito.",
-        "Interpretación de resultados, modelamiento, análisis de estabilidad, diseño o cualquier otro servicio de ingeniería. "
-        "El laboratorio entrega datos de ensayo y no emite opiniones ni interpretaciones sobre los resultados.",
-        f"Almacenamiento de muestras más allá de {rules['custodia_dias']} días calendario desde la emisión del informe, "
-        "así como su devolución al cliente.",
-        "Ensayos, parámetros, puntos de medición o condiciones de ensayo no listados en los cuadros de los puntos 1 y 2, "
-        "incluidas las repeticiones solicitadas por el cliente.",
-        "Informes en formato distinto al estándar del laboratorio o en idioma distinto al pactado.",
-        "Visitas a obra, reuniones presenciales fuera de las instalaciones de Lurín, participación en auditorías del cliente "
-        "y atención fuera del horario de lunes a viernes de 08:00 a 12:00 y de 13:00 a 16:00 horas.",
-    ]
-    for exclusion in exclusions:
-        parts.extend([p("• " + exclusion), Spacer(1, 3)])
-    parts.append(p("7. Condiciones generales", "Section"))
-    conditions = [
-        "7.1 Aceptación. Esta cotización se perfecciona con la emisión de la orden de servicio del cliente, o con la "
-        "devolución de este documento firmado. La aceptación implica conocimiento y conformidad con las exclusiones y "
-        "condiciones aquí establecidas.",
-        "7.2 Muestras. Deben remitirse rotuladas de forma legible e indeleble indicando identificación, procedencia, fecha "
-        "de muestreo, tipo de material y masa aproximada, previa coordinación con 24 horas de anticipación. El laboratorio "
-        "comunicará por escrito el estado en que las recibe y cualquier no conformidad. Vencido el plazo de custodia, las "
-        "muestras se eliminan conforme al procedimiento interno de disposición de residuos.",
-        "7.3 Confidencialidad. La información del cliente y los resultados obtenidos son confidenciales y no se divulgan a "
-        "terceros sin autorización escrita, salvo requerimiento de autoridad competente, en cuyo caso se informará al cliente.",
-        "7.4 Informes. Se reproducen únicamente en su totalidad. El cliente no utilizará el nombre, la marca ni los informes "
-        "del Laboratorio de Lara Consulting con fines publicitarios sin autorización escrita previa.",
-        "7.5 Servicios tercerizados. Los ensayos identificados con el código EXT son ejecutados por un laboratorio externo "
-        "bajo contrato. Esta condición se indicará igualmente en el informe de resultados, identificando el ensayo y el "
-        "proveedor. El Laboratorio de Lara Consulting mantiene frente al cliente la responsabilidad por el servicio contratado.",
-        "7.6 Modificaciones y cancelación. Toda variación del alcance obliga a emitir una nueva revisión de esta cotización, "
-        "con ajuste de precio y plazo. En caso de cancelación posterior al inicio, el cliente reconocerá los ensayos "
-        "concluidos o en proceso y la preparación de muestra ya realizada.",
-        "7.7 Vigencia. Tras el vencimiento indicado en la cabecera, los precios quedan sujetos a revisión.",
-    ]
-    for condition in conditions:
-        parts.extend([p(condition), Spacer(1, 4)])
-    parts.append(
-        KeepTogether(
-            [
-                p("8. Aceptación del cliente", "Section"),
-                p("Firma: ___________________________________"),
-                p("Nombre: _________________________________"),
-                p("Fecha: ___________________________________"),
-                Spacer(1, 8),
-                p(h["approved_by"]),
-                p("Por Lara Consulting & Engineering S.A.C."),
-            ]
-        )
+    shift = layout.place("title")
+    layout.text(code, RIGHT, 97 + shift, size=12, font=BOLD, color=colors.HexColor("#262626"), align="right")
+    layout.customer("customer", h["customer"], h["tax_id"], 133.6)
+    contact = " / ".join(v for v in (h["job_title"], h["email"]) if v)
+    layout.customer("contact", h["contact"], contact, 149.3)
+    layout.customer("reference", h["reference"], h["customer_request"], 165.1)
+    shift = layout.place("dates")
+    layout.text(format_date(h["issue_date"]), 148.58, 184.1 + shift)
+    layout.text(f"{rules['vigencia_dias']} días calendario · hasta", 389.59, 179.8 + shift)
+    layout.text(format_date(view["valid_until"]), 389.59, 189 + shift)
+    layout.customer("currency", "", h["approved_by"], 203)
+
+    entries = list(enumerate(view["lines"], 1))
+    layout.quote_lines("assay_heading", [(i, r) for i, r in entries if r["kind"] == "ASSAY"])
+    layout.quote_lines(
+        "service_heading", [(i, r) for i, r in entries if r["kind"] == "SERVICE"], service=True
     )
+    shift = layout.place("totals")
+    for key, y, size in (
+        ("subtotal_assays", 360.9, 8.04),
+        ("subtotal_services", 375.5, 8.04),
+        ("subtotal", 390.9, 9),
+        ("tax", 405.9, 8.04),
+        ("total", 421.2, 9),
+    ):
+        layout.text(usd(view[key]), 534.69, y + shift, size=size, font=BOLD, align="right")
+    layout.text(f"IGV ({pct(rules['igv'])} %)", 422.1, 406 + shift, font=BOLD, align="right")
+    shift = layout.place("samples")
+    for x, value in (
+        (137.2, h["sample_count"]),
+        (297.7, f"{h['mass_per_sample']:.1f}"),
+        (458.55, f"{view['total_mass']:.1f}"),
+    ):
+        layout.text(value, x, 548.2 + shift, size=9, font=BOLD, align="center")
 
-    def page(canvas, doc):
-        canvas.setFont("Helvetica", 8)
-        canvas.setFillColor(BRAND)
-        canvas.drawRightString(A4[0] - 36, A4[1] - 31, f"{code} · Rev. {revision}")
-        canvas.setFillColor(INK)
-        canvas.drawString(36, 25, "Lara Consulting & Engineering S.A.C.")
-        canvas.drawRightString(A4[0] - 36, 25, f"Página {doc.page}")
+    # Keep the Word template's section starts. Longer tables get extra pages
+    # before the following section, using the same stationery.
+    layout.new_page()
+    shift = layout.place("shipping")
+    layout.draw.linkURL(MAP, (251.78, 689.79 - shift, 338.96, 699.57 - shift), relative=0)
+    shift = layout.place("delivery")
+    layout.rich_line(
+        f"Plazo estimado: {h['declared_days']} días hábiles, ",
+        "computados desde el día hábil siguiente al cumplimiento de las condiciones de inicio. "
+        "Días hábiles son de lunes a viernes, excluyendo feriados. El plazo incluye la revisión y emisión del informe.",
+        MARGIN,
+        243.2,
+        shift,
+    )
+    shift = layout.place("payment")
+    layout.rich_line(
+        "Modalidad: ",
+        f"{pct(rules['anticipo'])} % de anticipo contra aceptación de la cotización o emisión de la orden de servicio, "
+        "y el saldo contra entrega del informe de resultados.",
+        71.66,
+        380.2,
+        shift,
+    )
+    layout.rich_line(
+        "Plazo de pago del saldo: ",
+        f"{rules['pago_dias']} días calendario desde la recepción de la factura electrónica.",
+        71.66,
+        403.8,
+        shift,
+    )
+    layout.bank_rows(bank_accounts)
 
-    doc.build(parts, onFirstPage=page, onLaterPages=page)
-    return stream.getvalue()
+    layout.space(layout.block_height("exclusions_heading") + layout.block_height("exclusions_1"))
+    layout.place("exclusions_heading")
+    for num in range(1, 9):
+        shift = layout.place(f"exclusions_{num}")
+        if num == 5:
+            message = (
+                f"Almacenamiento de muestras más allá de {rules['custodia_dias']} días calendario desde la emisión "
+                "del informe, así como su devolución al cliente."
+            )
+            layout.rows(wrap(message, RIGHT - 71.66, ARIAL, 9), 71.66, 671.2 + shift, size=9)
+
+    layout.new_page()
+    layout.place("terms")
+    lines = wrap(h["approved_by"], 225, BOLD, 8.04)
+    extra = LEADING * (len(lines) - 1)
+    layout.space(layout.block_height("signature") + extra)
+    shift = layout.place("signature")
+    layout.grid(SIGNATURE_COLUMNS, 431.23 + shift, extra + 0.24, border=OUTLINE)
+    layout.rows(lines, 302.21, 413.8 + shift, font=BOLD)
+    layout.text(
+        "Por Lara Consulting & Engineering S.A.C.",
+        302.21,
+        424.7 + shift + extra,
+        size=7.56,
+        color=GRAY,
+    )
+    return layout.finish(code, view["revision"])

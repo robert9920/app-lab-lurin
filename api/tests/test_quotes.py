@@ -90,10 +90,16 @@ def test_direct_calculation_and_issue(db, quoter):
     result = invoke("download_quote", route={"qid": issued["quote_id"], "did": issued["id"]}, headers=quoter)
     assert result.status_code == 200 and result.headers["Cache-Control"] == "no-store"
     content = result.get_body()
-    text = "\n".join(p.extract_text() for p in PdfReader(BytesIO(content)).pages)
+    pages = PdfReader(BytesIO(content)).pages
+    assert len(pages) == 3
+    for index, page in enumerate(pages, 1):
+        assert float(page.mediabox.width) == pytest.approx(595.32, abs=0.1)
+        assert float(page.mediabox.height) == pytest.approx(841.92, abs=0.1)
+        assert f"Página {index} de 3" in page.extract_text()
+    text = "\n".join(page.extract_text() for page in pages)
     for phrase in ("Cliente <Ficticio>", "BANCO FICTICIO", "449.54", "Servicio tercerizado"):
         assert phrase in text
-    for private in ("13.47", "Autorización documentada"):
+    for private in ("{{", "13.47", "Autorización documentada"):
         assert private not in text
     detail = get_json(invoke("quote_detail", route={"qid": issued["quote_id"]}, headers=quoter))
     assert detail["latest"]["issuer_name"] == "Cotizador de prueba"

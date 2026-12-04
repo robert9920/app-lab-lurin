@@ -121,7 +121,7 @@ function History() {
           (data.items.length ? (
             <>
               <div className="table-scroll rounded-table">
-                <table>
+                <table className="quote-history-table">
                   <thead>
                     <tr>
                       <th>Cotización</th>
@@ -129,7 +129,7 @@ function History() {
                       <th>Origen</th>
                       <th>Emisión</th>
                       <th>Total</th>
-                      <th>Acciones</th>
+                      <th className="quote-action-cell">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -143,7 +143,7 @@ function History() {
                         <td>{row.request_code || "Directa"}</td>
                         <td>{dateLabel(row.issue_date)}</td>
                         <td>{money(row.total)}</td>
-                        <td>
+                        <td className="quote-action-cell">
                           <div className="quote-actions">
                             <Link className="btn" to={row.id}>
                               Ver historial
@@ -158,9 +158,14 @@ function History() {
                   </tbody>
                 </table>
               </div>
-              <div className="pagination">
+              <nav
+                className="pager quote-list-pager"
+                aria-label="Paginación de cotizaciones"
+              >
                 <span>
-                  {data.total} cotizaciones · Página {page}
+                  {data.total}{" "}
+                  {data.total === 1 ? "cotización" : "cotizaciones"} · Página{" "}
+                  {page}
                 </span>
                 <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
                   Anterior
@@ -171,7 +176,7 @@ function History() {
                 >
                   Siguiente
                 </Button>
-              </div>
+              </nav>
             </>
           ) : (
             <Empty>No hay cotizaciones para esta búsqueda.</Empty>
@@ -214,7 +219,7 @@ function Detail() {
             <section className="card form-card">
               <h2>Revisiones emitidas</h2>
               <div className="table-scroll rounded-table">
-                <table>
+                <table className="quote-history-table">
                   <thead>
                     <tr>
                       <th>Revisión</th>
@@ -222,7 +227,7 @@ function Detail() {
                       <th>Fecha de emisión</th>
                       <th>Emitió</th>
                       <th>Total</th>
-                      <th>PDF</th>
+                      <th className="quote-action-cell">PDF</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -233,7 +238,7 @@ function Detail() {
                         <td>{dateLabel(row.issue_date)}</td>
                         <td>{row.issuer_name}</td>
                         <td>{money(row.total)}</td>
-                        <td>
+                        <td className="quote-action-cell">
                           <Button onClick={() => download(row)}>
                             Descargar PDF
                           </Button>
@@ -342,7 +347,7 @@ function RulesForm({ data }) {
     }
   }
   return (
-    <form className="card form-card" onSubmit={save}>
+    <form className="card form-card quote-rules-form" onSubmit={save}>
       <ErrorBox>{error}</ErrorBox>
       <div className="quote-fields">
         {rulesFields.map(([k, label, type]) => (
@@ -366,7 +371,7 @@ function RulesForm({ data }) {
           </Field>
         ))}
       </div>
-      <label className="check-label">
+      <label className="check-label quote-number-confirmation">
         <input
           type="checkbox"
           checked={form.numeracion_confirmada}
