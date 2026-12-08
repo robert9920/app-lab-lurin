@@ -1,4 +1,35 @@
-# Verificación · esquema 10
+# Verificación del esquema 12
+
+La instalación limpia y SQL 10 se comprobaron en bases ficticias locales. La migración conservó el número de muestras. Las pruebas comprobaron códigos largos entre puntos distintos, duplicados sin calicata, intercambio de claves, retiros con historial y bloqueo por permisos, versión o estado.
+
+Pasaron 107 pruebas del backend, 21 del frontend, Ruff, ESLint y la compilación de Vite. Chrome verificó la matriz en escritorio y móvil, el selector de fotos por punto, los controles de recepción e informes y los filtros de cotizaciones con descarga de la revisión encontrada.
+
+Las dos líneas del Word exportado y de los PDF emitidos coinciden en altura y grosor. Se verificó un PDF con un cargo de cuatro líneas y una cotización de 14 páginas. Queda probar el flujo con los servicios de Azure después de publicar.
+
+## Verificación anterior del esquema 11
+
+Pasaron 104 pruebas de backend y 20 de frontend, Ruff, ESLint y la compilación de Vite. Se comprobaron los nombres de archivo admitidos por las exclusiones de publicación de Functions y App Service, incluidos el módulo de fotos, el certificado público, la plantilla de cotización y el servidor del frontend.
+
+En Chrome se verificaron la revisión masiva con una decisión individual distinta y la vigencia de cotización manual y automática. La prueba de emisión comprobó los días de vigencia en el PDF de una nueva revisión y la descarga intacta de la anterior. Las pruebas de fotos cubrieron los tres formatos, una sustitución fallida, la privacidad del borrador y el alcance de un técnico en dos lotes de recepción.
+
+Instalación limpia en `lab_lc_v11_unit_test` y actualización SQL 09 sobre un esquema 10 ficticio con datos demostrativos en `lab_lc_v11_migration_test`. Se conservó el número de muestras. Las pruebas se ejecutaron en PostgreSQL local con transacciones de prueba y almacenamiento temporal.
+
+En Chrome se comprobó la matriz con M1, M10 y M2 pegadas desde Excel, asignación a todas, medianoche frente a hora vacía y presentación a 1450 y 390 px. Se simularon 20 minutos de inactividad y una respuesta 401 durante la carga de una foto. Al autenticarse en la misma pestaña se recuperó la selección, se reintentó la carga y quedó un solo borrador. El regreso a Solicitudes dentro de 30 segundos generó cero peticiones adicionales al listado y a los 31 segundos volvió a consultar.
+
+### Rendimiento medido localmente
+
+Medianas en milisegundos de cinco lecturas después de una de calentamiento. Se comparó el manejador anterior con el nuevo usando el mismo navegador Chrome, proxy Node, manejador Python y PostgreSQL. Cada solicitud ficticia tenía cuatro muestras y tres ensayos por muestra. Se leyó la primera página, con caché del cliente desactivada para esta medición. Las duraciones de las distintas capas se solapan.
+
+| Solicitudes coincidentes | Implementación | Navegador | Proxy | Function | Llamadas SQL |
+|---|---|---:|---:|---:|---:|
+| 4 | Anterior | 42,1 | 16,6 | 14,6 | 11,3 |
+| 4 | Esquema 11 | 35,9 | 17,0 | 14,3 | 9,6 |
+| 120 | Anterior | 4273,8 | 4246,8 | 4244,7 | 4235,6 |
+| 120 | Esquema 11 | 42,5 | 16,9 | 15,7 | 10,4 |
+
+Pendiente en Azure: repetir la medición en Application Insights y comprobar la carga y la lectura autorizada de una foto con la identidad administrada después de publicar.
+
+## Verificación anterior del esquema 10
 
 | Comprobación | Resultado local |
 |---|---|

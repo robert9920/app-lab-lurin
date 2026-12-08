@@ -268,7 +268,15 @@ def test_dashboard_over_100_requests_and_sql_reconciliation(db, users):
     assert sum(x["count"] for x in data["by_type"]) == expected
     assert sum(x["count"] for x in data["by_technician"]) == expected
     assert len(data["weekly"]) == 8
-    assert data["totals"]["overdue"] == 1
+    overdue = one(
+        db,
+        """SELECT count(*) n FROM ensayos_muestra a
+           JOIN muestras m ON m.id=a.muestra_id JOIN solicitudes r ON r.id=m.solicitud_id
+           WHERE a.estado_revision='APPROVED' AND a.estado_ensayo IN ('PENDING','RUNNING','OBSERVED')
+             AND r.estado_solicitud='APPROVED' AND r.estado_general='CREATED'
+             AND a.fin_previsto < (now() AT TIME ZONE 'America/Lima')::date""",
+    )["n"]
+    assert data["totals"]["overdue"] == overdue
     assert data["totals"]["undated"] == 132
     assert invoke("dashboard", headers=identity(db, users["cliente"])).status_code == 403
 
@@ -295,11 +303,11 @@ def test_bulk_rolls_back_on_conflict(db, users):
     )
 
 
-def test_schema_fourteen_tables(db):
+def test_schema_fifteen_tables(db):
     assert (
         one(
             db,
             "SELECT count(*) n FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'",
         )["n"]
-        == 14
+        == 15
     )

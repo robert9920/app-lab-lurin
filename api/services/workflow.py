@@ -1,3 +1,5 @@
+import hashlib
+
 from database import execute, one, rows
 from errors import AppError
 from security import (
@@ -68,6 +70,20 @@ def readable_history(data, user):
     for event in data["activity"]:
         raw = event.pop("detail", {})
         lines = []
+        if raw.get("action") == "withdraw":
+            if technical_only(user) and not client_request(user, data):
+                continue
+            lines.append(f"{raw['sample_label']} · {raw['assay_name']}")
+            lines.append(
+                "Retirado después del rechazo"
+                if raw["from"] == "REJECTED"
+                else "Retirado antes de la revisión"
+            )
+            if raw.get("reason"):
+                lines.append("Motivo del rechazo: " + raw["reason"])
+            event["description_lines"] = lines
+            result.append(event)
+            continue
         if "task_id" in raw:
             task = tasks.get(str(raw["task_id"]))
             if technical_only(user) and (task is None or task["technician_id"] != user["id"]):
@@ -190,6 +206,71 @@ def state_reason_projection(db, tasks):
             task["state_reason_at"] = None
 
 
+WITHDRAWAL_STAGES = ("WAITING_ASSAYS", "SUBMITTED", "OBSERVED", "APPROVED")
+
+
+def can_withdraw_task(task):
+    return (
+        task["review_status"] in ("PENDING", "REJECTED")
+        and task["state"] == "PENDING"
+        and not any(task[field] for field in ("technician_id", "started_at", "completed_at"))
+    )
+
+
+def withdraw_task(db, user, rid, task_id):
+    task = one(
+        db,
+        """SELECT a.*,m.codigo_cliente,m.calicata_sondaje,c.nombre
+        FROM ensayos_muestra a JOIN muestras m ON m.id=a.muestra_id
+        JOIN catalogo_ensayos c ON c.id=a.ensayo_id
+        WHERE a.id=:id AND m.solicitud_id=:rid""",
+        id=task_id,
+        rid=rid,
+    )
+    if not task:
+        raise AppError(404, "Ensayo no encontrado en esta solicitud.")
+    if not can_withdraw_task(task):
+        raise AppError(409, "Solo se pueden retirar ensayos pendientes o rechazados sin trabajo registrado.")
+    reason = ""
+    if task["review_status"] == "REJECTED":
+        review_projection(db, [task])
+        reason = task["review_reason"]
+    sample = " · ".join(filter(None, [task["borehole"], task["client_code"]])) or "Muestra sin código"
+    audit(
+        db,
+        user,
+        "Ensayo retirado de la solicitud",
+        rid,
+        {
+            "action": "withdraw",
+            "task_id": task_id,
+            "sample_id": task["sample_id"],
+            "sample_label": sample,
+            "assay_name": task["name"],
+            "from": task["review_status"],
+            "reason": reason,
+        },
+        internal=False,
+    )
+    execute(db, "DELETE FROM ensayos_muestra WHERE id=:id", id=task_id)
+
+
+def withdraw_assay(db, user, rid, task_id, version):
+    require_role(user, "CLIENT")
+    request = request_access(db, user, rid, version)
+    if not client_request(user, request) or request["status"] not in WITHDRAWAL_STAGES:
+        raise AppError(403, "Solo el autor puede retirar ensayos de una solicitud registrada y abierta.")
+    withdraw_task(db, user, rid, task_id)
+    if request["status"] in ("WAITING_ASSAYS", "SUBMITTED"):
+        execute(
+            db,
+            "UPDATE solicitudes SET estado_solicitud=:state WHERE id=:id",
+            id=rid,
+            state="WAITING_ASSAYS" if missing_assays(db, rid) else "SUBMITTED",
+        )
+    touch(db, rid)
+
+
 def detail(db, user, rid):
     r = request_access(db, user, rid)
     organization = one(db, "SELECT nombre,es_interna FROM empresas WHERE id=:id", id=r["organization_id"])
@@ -221,14 +302,14 @@ def detail(db, user, rid):
     )
     r["samples"] = rows(
         db,
-        "SELECT s.*,ARRAY(SELECT ensayo_id FROM ensayos_muestra WHERE muestra_id=s.id) assay_ids\n        FROM muestras s WHERE solicitud_id=:id ORDER BY codigo_cliente",
+        "SELECT s.*,ARRAY(SELECT ensayo_id FROM ensayos_muestra WHERE muestra_id=s.id) assay_ids\n        FROM muestras s WHERE solicitud_id=:id ORDER BY posicion,codigo_cliente NULLS LAST,id",
         id=rid,
     )
     r["tasks"] = rows(
         db,
         "SELECT a.*,("
         + assay_case()
-        + ") assay_status,s.codigo_cliente sample_code,s.condicion,c.nombre,c.codigo assay_code,u.nombre technician_name\n        FROM ensayos_muestra a JOIN muestras s ON s.id=a.muestra_id JOIN catalogo_ensayos c ON c.id=a.ensayo_id\n        LEFT JOIN usuarios u ON u.id=a.tecnico_id WHERE s.solicitud_id=:id ORDER BY s.codigo_cliente,c.nombre",
+        + ") assay_status,s.codigo_cliente sample_code,s.calicata_sondaje sample_borehole,s.condicion,c.nombre,c.codigo assay_code,u.nombre technician_name\n        FROM ensayos_muestra a JOIN muestras s ON s.id=a.muestra_id JOIN catalogo_ensayos c ON c.id=a.ensayo_id\n        LEFT JOIN usuarios u ON u.id=a.tecnico_id WHERE s.solicitud_id=:id ORDER BY s.posicion,s.id,c.nombre",
         id=rid,
     )
     client_view = client_request(user, r)
@@ -248,6 +329,9 @@ def detail(db, user, rid):
              THEN false ELSE a.interno END interno,
         a.creado_en,u.nombre actor_name,
         CASE WHEN :staff THEN a.detalle
+             WHEN a.tipo='EVENT' AND a.detalle->>'action'='withdraw'
+             THEN jsonb_build_object('action','withdraw','from',a.detalle->>'from','reason',a.detalle->>'reason',
+                  'sample_label',a.detalle->>'sample_label','assay_name',a.detalle->>'assay_name')
              WHEN a.tipo='EVENT' AND a.detalle->>'action' IN ('observe','cancel','review','resubmit')
              THEN jsonb_build_object('task_id',a.detalle->>'task_id','action',a.detalle->>'action',
                   'from',a.detalle->>'from','to',a.detalle->>'to','reason',a.detalle->>'reason')
@@ -267,6 +351,14 @@ def detail(db, user, rid):
         r["samples"] = [s for s in r["samples"] if s["id"] in sample_ids]
         for s in r["samples"]:
             s["assay_ids"] = [t["assay_id"] for t in r["tasks"] if t["sample_id"] == s["id"]]
+    available = list(dict.fromkeys(t["assay_id"] for t in r["tasks"]))
+    columns = r.get("assay_columns") or []
+    if technical_only(user) and not client_view:
+        columns = [c for c in columns if c in available]
+    r["assay_columns"] = list(dict.fromkeys([*columns, *available]))
+    order = {aid: i for i, aid in enumerate(r["assay_columns"])}
+    for sample in r["samples"]:
+        sample["assay_ids"].sort(key=lambda aid: order.get(aid, len(order)))
     for t in r["tasks"]:
         t["assigned"] = t["technician_id"] is not None
         t["allowed_actions"] = (
@@ -278,6 +370,12 @@ def detail(db, user, rid):
             and r["status"] in ("WAITING_ASSAYS", "SUBMITTED", "APPROVED")
             and t["review_status"] == "PENDING"
             and t["state"] == "PENDING"
+        )
+        t["can_withdraw"] = (
+            client_view
+            and r["request_status"] == "CREATED"
+            and r["status"] in (*WITHDRAWAL_STAGES, "DRAFT")
+            and can_withdraw_task(t)
         )
         t["can_resubmit"] = (
             client_request(user, r)
@@ -304,32 +402,45 @@ def detail(db, user, rid):
 
 def declared_samples(samples):
     """Keep partial draft rows, but do not persist a blank UI placeholder."""
-    kept = [s for s in samples if any(value not in (None, "", []) for value in s.model_dump().values())]
-    codes = [s.client_code for s in kept if s.client_code]
-    if len(codes) != len(set(codes)):
-        raise AppError(400, "Muestra: el código no puede repetirse dentro de la solicitud.")
+    kept = [
+        s
+        for s in samples
+        if any(value not in (None, "", []) for value in s.model_dump(exclude={"row_key"}).values())
+    ]
+    pairs = [(s.borehole, s.client_code) for s in kept if s.client_code]
+    if len(pairs) != len(set(pairs)):
+        raise AppError(400, "Muestra: el código no puede repetirse en la misma calicata o sondaje.")
     return kept
 
 
-def save_samples(db, rid, samples):
-    for s in samples:
+def check_catalog(db, ids):
+    if ids:
+        found = rows(db, "SELECT id FROM catalogo_ensayos WHERE activo AND id=ANY(:ids)", ids=list(ids))
+        if set(ids) != {row["id"] for row in found}:
+            raise AppError(400, "Selecciona ensayos activos del catálogo.")
+
+
+def save_samples(db, rid, samples, start=0):
+    for position, s in enumerate(samples, start):
         validate_coordinates(s)
-        p = s.model_dump(exclude={"assay_ids", "id"})
-        for aid in s.assay_ids:
-            if not one(db, "SELECT id FROM catalogo_ensayos WHERE id=:id AND activo", id=aid):
-                raise AppError(400, "Selecciona ensayos activos del catálogo.")
+        if s.material not in (None, "Suelo", "Relave"):
+            raise AppError(400, "Tipo de muestra: elige Suelo o Relave.")
         sample = one(
             db,
-            "INSERT INTO muestras(solicitud_id,codigo_cliente,calicata_sondaje,material,profundidad_inicial,profundidad_final,cantidad,peso,observaciones,coordenada_este,coordenada_norte)\n            VALUES(:rid,:client_code,:borehole,:material,:depth_from,:depth_to,:quantity,:weight,:notes,:easting,:northing) RETURNING id",
+            """INSERT INTO muestras(id, solicitud_id,posicion,fecha_muestreo,hora_muestreo,codigo_cliente,
+            calicata_sondaje,material,profundidad_inicial,profundidad_final,cantidad,peso,observaciones,coordenada_este,coordenada_norte)
+            VALUES(coalesce(:row_key,gen_random_uuid()),:rid,:pos,:sampled_date,:sampled_time,:client_code,:borehole,:material,
+            :depth_from,:depth_to,:quantity,:weight,:notes,:easting,:northing) RETURNING id""",
             rid=rid,
-            **p,
+            pos=position,
+            **s.model_dump(),
         )
-        for aid in s.assay_ids:
+        if s.assay_ids:
             execute(
                 db,
-                "INSERT INTO ensayos_muestra(muestra_id,ensayo_id) VALUES(:sid,:aid)",
+                "INSERT INTO ensayos_muestra(muestra_id,ensayo_id) SELECT :sid,unnest(CAST(:ids AS uuid[]))",
                 sid=sample["id"],
-                aid=aid,
+                ids=s.assay_ids,
             )
 
 
@@ -342,6 +453,16 @@ def organization_for(db, user):
 
 def create_request(db, user, data):
     require_role(user, "CLIENT")
+    if data.draft_key:
+        execute(db, "SELECT pg_advisory_xact_lock(hashtextextended(:k,0))", k=str(data.draft_key))
+        prior = one(
+            db, "SELECT id,creado_por,estado_solicitud FROM solicitudes WHERE id=:id", id=data.draft_key
+        )
+        if prior:
+            if prior["created_by"] == user["id"] and prior["status"] == "DRAFT":
+                return {**prior, "replayed": True}
+            raise AppError(409, "Identificador de borrador en uso.")
+    check_catalog(db, set(data.assay_columns or []) | {a for s in data.samples for a in s.assay_ids})
     org = organization_for(db, user)
     code = (validate_code(data.project_id) if data.project_id else None) if org["is_internal"] else "EXTERNO"
     data.samples = declared_samples(data.samples)
@@ -349,9 +470,11 @@ def create_request(db, user, data):
         raise AppError(400, "Una muestra nueva no debe incluir identificador.")
     r = one(
         db,
-        "INSERT INTO solicitudes(proyecto_id,empresa_id,creado_por,observaciones,fecha_objetivo,"
+        "INSERT INTO solicitudes(id,columnas_ensayos,proyecto_id,empresa_id,creado_por,observaciones,fecha_objetivo,"
         "fecha_estimada_arribo,distrito,provincia,departamento) "
-        "VALUES(:pid,:org,:uid,:notes,:date,:arrival,:district,:province,:department) RETURNING *",
+        "VALUES(coalesce(:draft_key,gen_random_uuid()),:columns,:pid,:org,:uid,:notes,:date,:arrival,:district,:province,:department) RETURNING *",
+        draft_key=data.draft_key,
+        columns=data.assay_columns or [],
         pid=code,
         org=org["id"],
         uid=user["id"],
@@ -396,12 +519,11 @@ def edit_request(db, user, rid, data):
     ids = [s.id for s in data.samples if s.id]
     if len(ids) != len(set(ids)) or not set(ids).issubset(existing):
         raise AppError(400, "Identificadores de muestras inválidos o repetidos.")
-    codes = [s.client_code for s in data.samples if s.client_code]
-    if len(codes) != len(set(codes)):
-        raise AppError(400, "Muestra: el código no puede repetirse dentro de la solicitud.")
     declared = (
         "client_code",
         "borehole",
+        "sampled_date",
+        "sampled_time",
         "material",
         "depth_from",
         "depth_to",
@@ -411,6 +533,23 @@ def edit_request(db, user, rid, data):
         "northing",
         "notes",
     )
+    previous_tasks = rows(
+        db,
+        "SELECT a.* FROM ensayos_muestra a JOIN muestras m ON m.id=a.muestra_id WHERE m.solicitud_id=:rid",
+        rid=rid,
+    )
+    by_sample = {}
+    for task in previous_tasks:
+        by_sample.setdefault(task["sample_id"], []).append(task)
+    check_catalog(
+        db,
+        (set(data.assay_columns or []) - set(r["assay_columns"]))
+        | {
+            aid
+            for sample in data.samples
+            for aid in set(sample.assay_ids) - {t["assay_id"] for t in by_sample.get(sample.id, [])}
+        },
+    )
     changes = []
     for sample in data.samples:
         validate_coordinates(sample)
@@ -418,28 +557,30 @@ def edit_request(db, user, rid, data):
             continue
         old = existing[sample.id]
         values = sample.model_dump(exclude={"id", "assay_ids"})
+        if sample.material != old["material"] and sample.material not in (None, "Suelo", "Relave"):
+            raise AppError(400, "Tipo de muestra: elige Suelo o Relave.")
         if old["received_at"] and any(old[k] != values[k] for k in declared):
             raise AppError(
                 409, "Los datos de una muestra recibida están protegidos. Puedes completar sus ensayos."
             )
-        tasks = rows(db, "SELECT * FROM ensayos_muestra WHERE muestra_id=:id", id=sample.id)
+        tasks = by_sample.get(sample.id, [])
         for t in tasks:
-            if t["assay_id"] not in sample.assay_ids and (
-                t["review_status"] != "PENDING"
-                or t["technician_id"]
-                or t["started_at"]
-                or t["state"] != "PENDING"
-            ):
-                raise AppError(409, "No se puede retirar un ensayo asignado o iniciado.")
-        changes.append(
-            {
-                "sample_id": sample.id,
-                "client_code": sample.client_code,
-                "before": {k: old[k] for k in declared},
-                "after": values,
-                "assay_ids": sample.assay_ids,
-            }
-        )
+            if t["assay_id"] not in sample.assay_ids and not can_withdraw_task(t):
+                raise AppError(
+                    409, "Solo se pueden retirar ensayos pendientes o rechazados sin trabajo registrado."
+                )
+        if any(old[k] != values[k] for k in declared) or set(sample.assay_ids) != {
+            t["assay_id"] for t in tasks
+        }:
+            changes.append(
+                {
+                    "sample_id": sample.id,
+                    "client_code": sample.client_code,
+                    "before": {k: old[k] for k in declared},
+                    "after": values,
+                    "assay_ids": sample.assay_ids,
+                }
+            )
     for sid in set(existing) - set(ids):
         if existing[sid]["received_at"] or one(
             db,
@@ -448,46 +589,47 @@ def edit_request(db, user, rid, data):
         ):
             raise AppError(409, "No se puede eliminar una muestra recibida o con trabajo asignado.")
         execute(db, "DELETE FROM muestras WHERE id=:id", id=sid)
-    # Permit code swaps without violating the per-request unique constraint.
-    for sample in data.samples:
-        if sample.id and existing[sample.id]["client_code"] != sample.client_code:
+    renamed = [
+        s.id
+        for s in data.samples
+        if s.id and (existing[s.id]["borehole"], existing[s.id]["client_code"]) != (s.borehole, s.client_code)
+    ]
+    if renamed:
+        execute(db, "UPDATE muestras SET codigo_cliente=NULL WHERE id=ANY(:ids)", ids=renamed)
+    for position, sample in enumerate(data.samples):
+        if not sample.id:
+            save_samples(db, rid, [sample], position)
+            continue
+        old = existing[sample.id]
+        if old["posicion"] != position or any(getattr(sample, k) != old[k] for k in declared):
             execute(
                 db,
-                "UPDATE muestras SET codigo_cliente=:c WHERE id=:id",
-                c="TEMP-" + str(sample.id),
-                id=sample.id,
+                "UPDATE muestras SET posicion=:position,fecha_muestreo=:sampled_date,hora_muestreo=:sampled_time,codigo_cliente=:client_code,calicata_sondaje=:borehole,material=:material,"
+                "profundidad_inicial=:depth_from,profundidad_final=:depth_to,cantidad=:quantity,peso=:weight,observaciones=:notes,coordenada_este=:easting,coordenada_norte=:northing WHERE id=:sid",
+                sid=sample.id,
+                position=position,
+                **sample.model_dump(exclude={"id", "assay_ids"}),
             )
-    for sample in data.samples:
-        if not sample.id:
-            save_samples(db, rid, [sample])
-            continue
+        current = {t["assay_id"] for t in by_sample.get(sample.id, [])}
+        removed = current - set(sample.assay_ids)
+        added = set(sample.assay_ids) - current
+        for task in by_sample.get(sample.id, []):
+            if task["assay_id"] in removed:
+                withdraw_task(db, user, rid, task["id"])
+        if added:
+            execute(
+                db,
+                "INSERT INTO ensayos_muestra(muestra_id,ensayo_id) SELECT :sid,unnest(CAST(:ids AS uuid[]))",
+                sid=sample.id,
+                ids=list(added),
+            )
+    if data.assay_columns is not None:
         execute(
             db,
-            "UPDATE muestras SET codigo_cliente=:client_code,calicata_sondaje=:borehole,material=:material,"
-            "profundidad_inicial=:depth_from,profundidad_final=:depth_to,cantidad=:quantity,peso=:weight,observaciones=:notes,coordenada_este=:easting,coordenada_norte=:northing WHERE id=:sid",
-            sid=sample.id,
-            **sample.model_dump(exclude={"id", "assay_ids"}),
+            "UPDATE solicitudes SET columnas_ensayos=:columns WHERE id=:rid",
+            columns=data.assay_columns,
+            rid=rid,
         )
-        current = {
-            t["assay_id"]
-            for t in rows(db, "SELECT ensayo_id FROM ensayos_muestra WHERE muestra_id=:id", id=sample.id)
-        }
-        for aid in current - set(sample.assay_ids):
-            execute(
-                db,
-                "DELETE FROM ensayos_muestra WHERE muestra_id=:sid AND ensayo_id=:aid",
-                sid=sample.id,
-                aid=aid,
-            )
-        for aid in set(sample.assay_ids) - current:
-            if not one(db, "SELECT 1 FROM catalogo_ensayos WHERE id=:id AND activo", id=aid):
-                raise AppError(400, "Selecciona ensayos activos del catálogo.")
-            execute(
-                db,
-                "INSERT INTO ensayos_muestra(muestra_id,ensayo_id) VALUES(:sid,:aid)",
-                sid=sample.id,
-                aid=aid,
-            )
     state = r["status"]
     if state in ("WAITING_ASSAYS", "SUBMITTED"):
         state = "WAITING_ASSAYS" if missing_assays(db, rid) else "SUBMITTED"
@@ -535,15 +677,8 @@ def edit_assays(db, user, rid, data):
             for t in rows(db, "SELECT * FROM ensayos_muestra WHERE muestra_id=:id", id=sample.sample_id)
         }
         removed = set(current) - set(sample.assay_ids)
-        if any(
-            current[aid]["review_status"] != "PENDING"
-            or current[aid]["state"] != "PENDING"
-            or current[aid]["technician_id"]
-            for aid in removed
-        ):
-            raise AppError(409, "No se pueden retirar ensayos revisados o con trabajo registrado.")
-        for aid in removed:
-            execute(db, "DELETE FROM ensayos_muestra WHERE id=:id", id=current[aid]["id"])
+        for aid in sorted(removed):
+            withdraw_task(db, user, rid, current[aid]["id"])
         for aid in set(sample.assay_ids) - set(current):
             if not one(db, "SELECT 1 FROM catalogo_ensayos WHERE id=:id AND activo", id=aid):
                 raise AppError(400, "Selecciona ensayos activos del catálogo.")
@@ -830,6 +965,22 @@ def resubmit_assays(db, user, rid, data):
 
 def reception(db, user, rid, data):
     require_role(user, "MANAGER", "TECH")
+    fingerprint = hashlib.sha256(data.model_dump_json(exclude={"version"}).encode()).hexdigest()
+    if data.operation_id:
+        request_access(db, user, rid)
+        execute(db, "SELECT id FROM solicitudes WHERE id=:rid FOR UPDATE", rid=rid)
+        prior = one(
+            db,
+            """SELECT detalle FROM actividad WHERE solicitud_id=:rid AND autor_id=:u
+            AND detalle->>'operation_id'=:op""",
+            rid=rid,
+            u=user["id"],
+            op=str(data.operation_id),
+        )
+        if prior:
+            if prior["detail"].get("fingerprint") != fingerprint:
+                raise AppError(409, "Esta recepción ya se registró con otros datos.")
+            return
     request = laboratory_access(db, user, rid, data.version)
     if request["status"] not in ("WAITING_ASSAYS", "SUBMITTED", "OBSERVED", "APPROVED"):
         raise AppError(409, "Envía la solicitud antes de registrar su recepción.")
@@ -894,7 +1045,11 @@ def reception(db, user, rid, data):
         user,
         "Recepción registrada" + (": " + data.reason if data.reason else ""),
         rid,
-        {"samples": changes},
+        {
+            "samples": changes,
+            "operation_id": str(data.operation_id) if data.operation_id else None,
+            "fingerprint": fingerprint,
+        },
         internal=False,
     )
     return {"ok": True}

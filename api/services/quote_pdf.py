@@ -287,7 +287,10 @@ def render(view, rules, bank_accounts):
     layout.customer("reference", h["reference"], h["customer_request"], 165.1)
     shift = layout.place("dates")
     layout.text(format_date(h["issue_date"]), 148.58, 184.1 + shift)
-    layout.text(f"{rules['vigencia_dias']} días calendario · hasta", 389.59, 179.8 + shift)
+    validity_days = (
+        date.fromisoformat(str(view["valid_until"])) - date.fromisoformat(str(h["issue_date"]))
+    ).days
+    layout.text(f"{validity_days} días calendario · hasta", 389.59, 179.8 + shift)
     layout.text(format_date(view["valid_until"]), 389.59, 189 + shift)
     layout.customer("currency", "", h["approved_by"], 203)
 
@@ -364,11 +367,11 @@ def render(view, rules, bank_accounts):
     layout.space(layout.block_height("signature") + extra)
     shift = layout.place("signature")
     layout.grid(SIGNATURE_COLUMNS, 431.23 + shift, extra + 0.24, border=OUTLINE)
-    layout.rows(lines, 302.21, 413.8 + shift, font=BOLD)
+    layout.rows(lines, 302.21, 407.8 + shift, font=BOLD)
     layout.text(
         "Por Lara Consulting & Engineering S.A.C.",
         302.21,
-        424.7 + shift + extra,
+        418.7 + shift + extra,
         size=7.56,
         color=GRAY,
     )

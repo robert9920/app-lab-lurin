@@ -18,6 +18,7 @@ function done(config) {
 import axios from "axios";
 let csrf = "";
 export function setCsrf(value) {
+  clearReads();
   csrf = value || "";
 }
 export const api = axios.create({
@@ -35,6 +36,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (r) => {
     done(r.config);
+    if (r.config.method !== "get") clearReads();
     return r;
   },
   (error) => {
@@ -74,3 +76,44 @@ export async function fetchPdf(path, name, preview = false) {
 export function download(id, name, preview = false) {
   return fetchPdf(`/reports/${id}/download`, name, preview);
 }
+
+const reads = new Map();
+const pendingReads = new Map();
+let generation = 0;
+function clearReads() {
+  generation++;
+  reads.clear();
+  pendingReads.clear();
+}
+const cacheable =
+  /^\/(requests|projects|catalog|technicians|work|reports|filter-options)(\?|$)/;
+const get = api.get.bind(api);
+function readKey(path, config) {
+  return path + "|" + JSON.stringify(config?.params || {});
+}
+export function peekRead(path) {
+  return reads.get(readKey(path))?.response.data;
+}
+api.get = (path, config) => {
+  if (!cacheable.test(path) || config?.signal || config?.responseType)
+    return get(path, config);
+  const key = readKey(path, config),
+    entry = reads.get(key);
+  if (entry && Date.now() - entry.at < 30000)
+    return Promise.resolve(entry.response);
+  if (pendingReads.has(key)) return pendingReads.get(key);
+  const epoch = generation;
+  const request = get(path, config)
+    .then((response) => {
+      if (epoch === generation) {
+        if (reads.size >= 100) reads.delete(reads.keys().next().value);
+        reads.set(key, { response, at: Date.now() });
+      }
+      return response;
+    })
+    .finally(() => {
+      if (pendingReads.get(key) === request) pendingReads.delete(key);
+    });
+  pendingReads.set(key, request);
+  return request;
+};

@@ -5,6 +5,7 @@ import {
   prepareSample,
   sampleErrors,
   hasSampleData,
+  draftRows,
 } from "./samples";
 describe("Muestras horizontales", () => {
   it("conserva filas parciales y valida valores informados sin exigir datos de envío", () => {
@@ -68,7 +69,66 @@ describe("Muestras horizontales", () => {
     expect(e.client_code).toBeTruthy();
     expect(e.quantity).toBeTruthy();
     expect(e.depth_to).toBeTruthy();
-    const good = { ...blankSample(), client_code: "A", material: "Relaves" };
+    const good = { ...blankSample(), client_code: "A", material: "Relave" };
     expect(sampleErrors(good, [good])).toEqual({});
+  });
+  it("distingue medianoche de hora ausente y valida fechas pegadas", () => {
+    const [s] = parseSamples(
+      [
+        "P",
+        "M1",
+        "",
+        "",
+        "Relave",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "2026-12-04",
+        "00:00",
+      ].join("\t"),
+    );
+    expect(prepareSample(s).sampled_time).toBe("00:00");
+    expect(sampleErrors(s, [s])).toEqual({});
+    expect(prepareSample({ ...s, sampled_time: "" }).sampled_time).toBeNull();
+    expect(
+      sampleErrors({ ...s, sampled_date: "2026-02-30" }, [s]),
+    ).toHaveProperty("sampled_date");
+    expect(sampleErrors({ ...s, sampled_date: "" }, [s])).toHaveProperty(
+      "sampled_date",
+    );
+    expect(sampleErrors({ ...s, sampled_time: "25:30" }, [s])).toHaveProperty(
+      "sampled_time",
+    );
+  });
+  it("preserva materiales anteriores y exige Suelo o Relave en filas nuevas", () => {
+    const row = { ...blankSample(), client_code: "M1", material: "Histórico" };
+    expect(sampleErrors(row, [row])).toHaveProperty("material");
+    expect(sampleErrors({ ...row, id: "existing" }, [row])).toEqual({});
+  });
+  it("guarda cambios válidos y conserva el último valor válido de un campo", () => {
+    const old = {
+      ...blankSample(),
+      material: "Suelo",
+      easting: "123456",
+      notes: "inicial",
+    };
+    const changed = { ...old, easting: "123", notes: "editado" };
+    const [safe] = draftRows([changed], [old]);
+    expect(safe.easting).toBe("123456");
+    expect(safe.notes).toBe("editado");
+    expect(changed.easting).toBe("123");
+  });
+  it("permite igual muestra en puntos distintos y detecta repetidos sin calicata", () => {
+    const one = { ...blankSample(), client_code: "M1", material: "Suelo" };
+    const two = { ...one, borehole: "P1" };
+    expect(sampleErrors(one, [one, two])).toEqual({});
+    expect(sampleErrors(one, [one, { ...one, borehole: " " }])).toHaveProperty(
+      "client_code",
+    );
+    expect(
+      sampleErrors(two, [one, two, { ...two, borehole: " P1 " }]),
+    ).toHaveProperty("client_code");
   });
 });

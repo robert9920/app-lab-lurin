@@ -1,9 +1,10 @@
+import RequestSearch from "../components/RequestSearch";
 import useErrorNotice from "../hooks/useErrorNotice";
 import SearchSelect from "../components/SearchSelect";
 import RequesterFilters from "../components/RequesterFilters";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { api, messageOf, download } from "../services/api";
+import { peekRead, api, messageOf, download } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import {
   PageHead,
@@ -31,14 +32,17 @@ export default function ReportsPage() {
   const [filterEpoch, setFilterEpoch] = useState(0);
   const query = params.toString();
   useEffect(() => {
+    if (!readers && !user.is_internal) return;
     api
       .get("/projects")
       .then((r) => setProjects(r.data))
       .catch((e) => setError(messageOf(e)));
-  }, [setError]);
+  }, [setError, readers, user.is_internal]);
   useEffect(() => {
     let live = true;
-    setLoading(true);
+    const cached = peekRead("/reports?" + query);
+    if (cached) setData(cached);
+    setLoading(!cached);
     api
       .get("/reports?" + query)
       .then((r) => {
@@ -84,10 +88,10 @@ export default function ReportsPage() {
               </div>
               <div className="form-grid" key={filterEpoch}>
                 <Field label="Buscar solicitud">
-                  <input
+                  <RequestSearch
                     placeholder="Código de solicitud"
                     value={params.get("q") || ""}
-                    onChange={(e) => filter("q", e.target.value)}
+                    onChange={(v) => filter("q", v)}
                   />
                 </Field>
                 {(readers || user.is_internal) && (

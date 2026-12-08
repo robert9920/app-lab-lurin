@@ -1,3 +1,5 @@
+import RequestSearch from "../components/RequestSearch";
+import { peekRead } from "../services/api";
 import {
   assayStatuses,
   requestStatuses,
@@ -76,22 +78,27 @@ export function RequestList({ mode = "requests" }) {
     queryParams.delete("page");
   }
   const query = queryParams.toString();
+  const endpoint = "/requests?" + query + (reception ? "&view=reception" : "");
+  const showProjects = staff || user.is_internal;
   useEffect(() => {
     if (reception && params.has("status")) {
       setParams(new URLSearchParams(query), { replace: true });
     }
   }, [params, query, reception, setParams]);
   useEffect(() => {
+    if (!showProjects) return;
     api
       .get("/projects")
       .then((r) => setProjects(r.data))
       .catch((e) => setError(messageOf(e)));
-  }, [setError]);
+  }, [setError, showProjects]);
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    const cached = peekRead(endpoint);
+    setData(cached || null);
+    setLoading(!cached);
     api
-      .get("/requests?" + query + (reception ? "&view=reception" : ""))
+      .get(endpoint)
       .then((r) => {
         if (active) {
           setData(r.data);
@@ -107,7 +114,7 @@ export function RequestList({ mode = "requests" }) {
     return () => {
       active = false;
     };
-  }, [query, reception, setError]);
+  }, [endpoint, setError]);
   function filter(k, v) {
     const p = new URLSearchParams(params);
     v ? p.set(k, v) : p.delete(k);
@@ -145,10 +152,10 @@ export function RequestList({ mode = "requests" }) {
             </div>
             <div className="form-grid" key={filterEpoch}>
               <Field label="Buscar solicitud">
-                <input
-                  placeholder="Código de solicitud o proyecto"
+                <RequestSearch
+                  key={filterEpoch}
                   value={params.get("q") || ""}
-                  onChange={(e) => filter("q", e.target.value)}
+                  onChange={(v) => filter("q", v)}
                 />
               </Field>
               {(staff || user.is_internal) && (

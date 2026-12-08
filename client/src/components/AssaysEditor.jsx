@@ -14,10 +14,7 @@ export default function AssaysEditor({ request, catalog }) {
     [error, setError] = useErrorNotice();
   const locked = (sid, aid) =>
     request.tasks.some(
-      (t) =>
-        t.sample_id === sid &&
-        t.assay_id === aid &&
-        t.review_status !== "PENDING",
+      (t) => t.sample_id === sid && t.assay_id === aid && !t.can_withdraw,
     );
   async function save() {
     if (busy) return;
@@ -46,7 +43,7 @@ export default function AssaysEditor({ request, catalog }) {
       <PageHead
         title="Solicitar ensayos"
         eyebrow={request.code}
-        description="Los ensayos revisados están protegidos. Jefatura revisará los nuevos sin detener los que ya están en curso. Para reenviar un ensayo rechazado usa Volver a solicitar en la pestaña Ensayos."
+        description="Los ensayos aprobados están protegidos. Puedes retirar pendientes o rechazados sin trabajo registrado. Jefatura revisará los nuevos sin detener los que ya están en curso. Para reenviar un ensayo rechazado usa Volver a solicitar en la pestaña Ensayos."
       />
       <ErrorBox>{error}</ErrorBox>
       <section className="card form-card">
@@ -85,7 +82,7 @@ export default function AssaysEditor({ request, catalog }) {
                   <td>
                     <input
                       type="checkbox"
-                      aria-label={`Seleccionar muestra ${s.client_code}`}
+                      aria-label={`Seleccionar muestra ${[s.borehole, s.client_code].filter(Boolean).join(" · ")}`}
                       checked={selectedSamples.includes(s.id)}
                       onChange={(e) =>
                         setSelectedSamples((old) =>
@@ -98,7 +95,9 @@ export default function AssaysEditor({ request, catalog }) {
                   </td>
                   <td>
                     <b>{s.client_code}</b>
-                    <small className="block">{s.material}</small>
+                    <small className="block">
+                      {[s.borehole, s.material].filter(Boolean).join(" · ")}
+                    </small>
                   </td>
                   <td className="sample-assays-column">
                     <SelectedAssays
@@ -106,7 +105,12 @@ export default function AssaysEditor({ request, catalog }) {
                       catalog={catalog}
                       locked={s.assay_ids.filter((aid) => locked(s.id, aid))}
                       onRemove={(aid) => {
-                        if (!busy)
+                        if (
+                          !busy &&
+                          window.confirm(
+                            "¿Retirar este ensayo de la selección?",
+                          )
+                        )
                           setSamples((old) =>
                             old.map((row) =>
                               row.id === s.id

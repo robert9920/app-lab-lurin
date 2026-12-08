@@ -14,8 +14,8 @@ from security import (
 )
 from services import workflow as w
 from services.common import audit, touch
-from services.filters import TASK_STATES, UNDEFINED, request_filters, request_state_filter, state_filter
-from services.statuses import assay_case, assay_filter, counts_sql, lifecycle_filter, normalize_counts
+from services.filters import TASK_STATES, request_filters, request_state_filter, state_filter
+from services.statuses import assay_case, assay_filter, lifecycle_filter, normalize_counts
 from validation import (
     Action,
     AssaysEdit,
@@ -27,6 +27,7 @@ from validation import (
     Reception,
     RequestEdit,
     TaskUpdate,
+    Version,
     WorkOrder,
     WorkUpdate,
 )
@@ -109,7 +110,7 @@ def requests(db, req):
     u = session(db, req)
     if req.method == "POST":
         created = w.create_request(db, u, body(req, DraftCreate))
-        return w.detail(db, u, created["id"])
+        return {**w.detail(db, u, created["id"]), "creation_replayed": bool(created.get("replayed"))}
     params = {
         **scope_params(u),
         "q": "%" + req.params.get("q", "")[:150] + "%",
@@ -154,32 +155,63 @@ def requests(db, req):
                 + SAMPLE_SCOPE
                 + ")"
             )
-    reception_select = ""
-    if req.params.get("view") == "reception":
-        reception_select = (
-            "(SELECT jsonb_build_object("
-            "'NOT_RECEIVED',count(*) FILTER (WHERE s.condicion='NOT_RECEIVED'),"
-            "'OBSERVED',count(*) FILTER (WHERE s.condicion='OBSERVED'),"
-            "'DAMAGED',count(*) FILTER (WHERE s.condicion='DAMAGED'),"
-            "'INSUFFICIENT',count(*) FILTER (WHERE s.condicion='INSUFFICIENT')) "
-            "FROM muestras s WHERE s.solicitud_id=r.id AND " + SAMPLE_SCOPE + ") reception_counts, "
-        )
     result = page_result(
         db,
         req,
-        "SELECT "
-        + reception_select
-        + counts_sql()
-        + " assay_counts, ("
-        + UNDEFINED
-        + ") pending_assays, (SELECT count(*) FROM ensayos_muestra ax JOIN muestras s ON s.id=ax.muestra_id WHERE s.solicitud_id=r.id AND ax.estado_revision='PENDING' AND ax.estado_ensayo='PENDING' AND (:all_samples OR ax.tecnico_id=:u)) unapproved_count, r.*,r.proyecto_id project_code,r.proyecto_id project_name,author.nombre requester_name,org.nombre organization_name,\n        (SELECT count(*) FROM muestras s WHERE s.solicitud_id=r.id AND s.condicion<>'OK' AND (:all_samples OR EXISTS(SELECT 1 FROM ensayos_muestra ax WHERE ax.muestra_id=s.id AND ax.tecnico_id=:u))) pending_samples,\n        (SELECT count(*) FROM ensayos_muestra a JOIN muestras s ON s.id=a.muestra_id WHERE s.solicitud_id=r.id AND a.estado_revision<>'REJECTED' AND a.estado_ensayo<>'CANCELLED' AND (:all_samples OR a.tecnico_id=:u)) task_count,\n        (SELECT count(*) FROM ensayos_muestra a JOIN muestras s ON s.id=a.muestra_id WHERE s.solicitud_id=r.id AND a.estado_ensayo='COMPLETED' AND (:all_samples OR a.tecnico_id=:u)) completed_count",
+        "SELECT r.*,r.proyecto_id project_code,r.proyecto_id project_name,author.nombre requester_name,org.nombre organization_name",
         "FROM solicitudes r JOIN usuarios author ON author.id=r.creado_por JOIN empresas org ON org.id=r.empresa_id",
         where,
         params,
         "r.creado_en DESC,r.id",
     )
+    if not result["items"]:
+        return result
+    stats = rows(
+        db,
+        """WITH visible AS MATERIALIZED (
+        SELECT s.solicitud_id rid,s.id sid,s.condicion,a.id task,a.estado_revision,a.estado_ensayo,
+               CASE WHEN a.id IS NOT NULL THEN """
+        + assay_case()
+        + """ END category,
+               (:all_samples OR a.tecnico_id=:u) operational
+        FROM muestras s JOIN solicitudes r ON r.id=s.solicitud_id
+        LEFT JOIN ensayos_muestra a ON a.muestra_id=s.id
+        WHERE s.solicitud_id=ANY(:ids) AND (:all_samples OR (:client AND r.creado_por=:u) OR a.tecnico_id=:u)
+    ), categories AS (
+        SELECT rid, jsonb_object_agg(category,n) counts FROM
+        (SELECT rid,category,count(*) n FROM visible WHERE task IS NOT NULL GROUP BY rid,category) g GROUP BY rid
+    ) SELECT v.rid,c.counts,
+        count(*) FILTER(WHERE task IS NULL) missing,
+        count(*) FILTER(WHERE operational AND estado_revision='PENDING' AND estado_ensayo='PENDING') unapproved_count,
+        count(*) FILTER(WHERE operational AND estado_revision<>'REJECTED' AND estado_ensayo<>'CANCELLED') task_count,
+        count(*) FILTER(WHERE operational AND estado_ensayo='COMPLETED') completed_count,
+        count(DISTINCT sid) FILTER(WHERE operational AND condicion<>'OK') pending_samples,
+        jsonb_build_object('NOT_RECEIVED',count(DISTINCT sid) FILTER(WHERE operational AND condicion='NOT_RECEIVED'),
+            'OBSERVED',count(DISTINCT sid) FILTER(WHERE operational AND condicion='OBSERVED'),
+            'DAMAGED',count(DISTINCT sid) FILTER(WHERE operational AND condicion='DAMAGED'),
+            'INSUFFICIENT',count(DISTINCT sid) FILTER(WHERE operational AND condicion='INSUFFICIENT')) reception_counts
+        FROM visible v LEFT JOIN categories c ON c.rid=v.rid GROUP BY v.rid,c.counts""",
+        ids=[x["id"] for x in result["items"]],
+        **scope_params(u),
+    )
+    by_id = {row["rid"]: row for row in stats}
     for item in result["items"]:
-        item["assay_counts"] = normalize_counts(item["assay_counts"])
+        item.pop("assay_columns", None)
+        stat = by_id.get(item["id"], {})
+        missing = stat.get("missing", 0)
+        item["pending_assays"] = bool(missing)
+        item["assay_counts"] = normalize_counts(
+            {
+                **(stat.get("counts") or {}),
+                "WAITING_ASSAYS": missing if item["request_status"] == "CREATED" else 0,
+            }
+        )
+        for key in ("pending_samples", "unapproved_count", "task_count", "completed_count"):
+            item[key] = stat.get(key, 0)
+        if req.params.get("view") == "reception":
+            item["reception_counts"] = stat.get(
+                "reception_counts", dict.fromkeys(("NOT_RECEIVED", "OBSERVED", "DAMAGED", "INSUFFICIENT"), 0)
+            )
     return result
 
 
@@ -306,7 +338,7 @@ def work(db, req):
         req,
         "SELECT a.*,s.id sample_id,CASE WHEN a.row_kind='sample_without_assays' THEN 'WAITING_ASSAYS' ELSE "
         + assay_case()
-        + " END assay_status,s.codigo_cliente sample_code,s.condicion,c.nombre assay_name,t.nombre technician_name,\n        r.id solicitud_id,r.codigo request_code,author.nombre requester_name,org.nombre organization_name,r.version request_version,r.estado_solicitud workflow_status,r.estado_general request_status,r.codigo_ot,r.proyecto_id project_code",
+        + " END assay_status,s.codigo_cliente sample_code,s.calicata_sondaje sample_borehole,s.condicion,c.nombre assay_name,t.nombre technician_name,\n        r.id solicitud_id,r.codigo request_code,author.nombre requester_name,org.nombre organization_name,r.version request_version,r.estado_solicitud workflow_status,r.estado_general request_status,r.codigo_ot,r.proyecto_id project_code",
         work_source
         + " JOIN usuarios author ON author.id=r.creado_por JOIN empresas org ON org.id=r.empresa_id",
         " AND ".join(where),
@@ -414,6 +446,14 @@ def edit_assays(db, req):
     u, rid = session(db, req), uid(req.route_params["rid"])
     w.edit_assays(db, u, rid, body(req, AssaysEdit))
     return w.detail(db, u, rid)
+
+
+@bp.route(route="requests/{rid}/assays/{tid}/withdraw", methods=["POST"])
+@endpoint
+def withdraw_assay(db, req):
+    user, rid = session(db, req), uid(req.route_params["rid"])
+    w.withdraw_assay(db, user, rid, uid(req.route_params["tid"]), body(req, Version).version)
+    return w.detail(db, user, rid)
 
 
 @bp.route(route="requests/{rid}/assays/review", methods=["POST"])

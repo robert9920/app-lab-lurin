@@ -1,4 +1,6 @@
+from contextvars import ContextVar
 from functools import lru_cache
+from time import perf_counter
 
 from sqlalchemy import create_engine, text
 
@@ -32,8 +34,22 @@ def limiter_engine():
     )
 
 
+db_elapsed = ContextVar("db_elapsed", default=None)
+
+
+def query(db, sql, params):
+    elapsed = db_elapsed.get()
+    if elapsed is None:
+        return db.execute(text(sql), params)
+    start = perf_counter()
+    try:
+        return db.execute(text(sql), params)
+    finally:
+        db_elapsed.set(elapsed + perf_counter() - start)
+
+
 def rows(db, sql, **params):
-    return [domain_row(r) for r in db.execute(text(sql), params).mappings()]
+    return [domain_row(r) for r in query(db, sql, params).mappings()]
 
 
 def one(db, sql, **params):
@@ -42,4 +58,4 @@ def one(db, sql, **params):
 
 
 def execute(db, sql, **params):
-    return db.execute(text(sql), params)
+    return query(db, sql, params)

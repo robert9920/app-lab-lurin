@@ -27,6 +27,23 @@ export default function AssayReviewState({
       setBusy(false);
     }
   }
+  async function withdraw() {
+    if (busy || !window.confirm("¿Retirar este ensayo de la solicitud?"))
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      const { data } = await api.post(
+        `/requests/${request.id}/assays/${task.id}/withdraw`,
+        { version: request.version },
+      );
+      onDone(data);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   if (task.approved || task.state === "CANCELLED") return null;
   return (
     <div className="assay-review-state">
@@ -43,6 +60,11 @@ export default function AssayReviewState({
       {task.can_resubmit && (
         <Button type="button" busy={busy} onClick={resubmit}>
           Volver a solicitar
+        </Button>
+      )}
+      {task.can_withdraw && request && onDone && (
+        <Button type="button" busy={busy} onClick={withdraw}>
+          Retirar ensayo
         </Button>
       )}
       <ErrorBox>{error}</ErrorBox>

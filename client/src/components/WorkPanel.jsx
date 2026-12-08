@@ -147,7 +147,11 @@ export default function WorkPanel({ request, user, onDone, bulk = false }) {
                         </td>
                       )}
                       <td>
-                        <b>{t.sample_code}</b>
+                        <b>
+                          {[t.sample_borehole, t.sample_code]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </b>
                         {bulk && (
                           <small className="block">
                             {t.request_code} · {t.project_code} · OT:{" "}

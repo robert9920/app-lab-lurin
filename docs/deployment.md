@@ -1,6 +1,25 @@
 # Publicación en Azure desde VS Code
 
-## Actualización actual: esquema 9 → 10
+## Actualizar del esquema 11 al 12
+
+1. Respalda PostgreSQL. Confirma en pgAdmin que la conexión apunta a `lab_lc` para Azure o a `lab_lc_v3` en local y que la versión es 11.
+2. Ejecuta únicamente [SQL 10](../sql/10_mejoras_muestras.sql) como propietario. Comprobar que `SELECT max(version) FROM migraciones_esquema` devuelva 12. La migración sustituye el índice único de muestras y conserva sus datos.
+3. Publica `api` en Functions y `client` en App Service desde VS Code. En local reinicia ambos procesos. El backend ya incluye la base PDF corregida y usa el almacenamiento, la identidad y las variables actuales.
+4. Verifica que una cotización pueda encontrarse por contacto y fecha de generación en Lima, y que el PDF nuevo muestre las líneas alineadas. Confirma que se admita el mismo código de muestra en dos puntos y que el retiro de un ensayo rechazado deje su motivo visible en el historial. Conserva la migración anterior como paso previo si la base está en versión 10.
+
+
+## Actualizar de esquema 10 a 11
+
+1. Respalda la base y coordina una ventana de publicación. Comprueba el destino con SELECT current_database(), max(version) FROM migraciones_esquema. En Azure debe indicar **lab_lc** y **10**.
+2. Ejecuta solo sql/09_registro_muestras.sql como propietario y verifica la versión 11. La migración concede permisos a lab_runtime si existe. Si usas otro rol de ejecución, concédele SELECT, INSERT y DELETE sobre fotos.
+3. Publica **api** con compilación remota desde VS Code y **client** en App Service. Se usan la identidad, el contenedor privado y las variables existentes. Incluye fotos/solicitud/ y fotos/recepcion/ en respaldos y restauraciones. La retirada de una foto elimina el vínculo de la aplicación. Incluye blobs sin referencia en la conciliación de almacenamiento.
+4. Prueba una foto y un borrador. En Network compara la primera carga y el regreso a la lista dentro de 30 segundos. En Application Insights contrasta duración p50/p95 de GET requests por instancia y periodo de inactividad. Compara los tiempos con PostgreSQL y el proxy antes de cambiar la capacidad.
+
+La respuesta de la lista incluye `Server-Timing`. En las herramientas de red del navegador, `sql` mide las llamadas SQL instrumentadas desde Python, `function` mide el manejador completo y `proxy` mide la espera del servidor Node hasta recibir las cabeceras de Functions. Los tiempos se solapan. Compara la duración total del navegador con el registro de la misma petición en Application Insights. La configuración mostrada de Flex Consumption (2 GB, una instancia HTTP siempre preparada) ayuda con el arranque en frío. La misma medición después de publicar permite localizar la espera real. [Azure Functions Flex Consumption](https://learn.microsoft.com/en-us/azure/azure-functions/flex-consumption-plan)
+
+En local aplica el mismo SQL a **lab_lc_v3** si está en versión 10, instala las dependencias de Python en tu entorno y reinicia func start y npm run dev.
+
+## Actualización anterior de esquema 9 a 10
 
 1. Respaldar PostgreSQL y el contenedor privado con todos sus prefijos. Guardar los paquetes anteriores y detener el backend durante la actualización. Confirmar base `lab_lc` en Azure o `lab_lc_v3` en local y versión **9** con `SELECT max(version) FROM migraciones_esquema;`.
 2. Ejecutar solo `sql/08_cotizaciones.sql` de BEGIN a COMMIT como propietario. Verificar versión **10**. El papel opcional `lab_runtime`, si existe, recibe únicamente los permisos nuevos necesarios. Si la instalación usa otro rol limitado, concederle SELECT en las tres tablas nuevas, UPDATE en reglas e INSERT en series/revisiones.
@@ -16,7 +35,7 @@
 
 No se requiere un recurso nuevo. Añadir al presupuesto de PostgreSQL un pool de contadores de hasta dos conexiones por proceso de Functions, además de las cinco conexiones del pool normal. El cupo de IP del proxy se aplica por instancia. Si se debe revertir, preservar los PDF y las emisiones registradas desde el corte y restaurar la base y paquetes compatibles con la política de recuperación.
 
-Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 10), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–08 son actualizaciones para bases existentes.
+Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 12), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–10 son actualizaciones para bases existentes.
 
 ## Antecedente: esquema 8 → 9 sin eliminar datos
 

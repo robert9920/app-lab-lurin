@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -27,7 +27,10 @@ class Version(Model):
 
 class Sample(Model):
     id: UUID | None = None
-    client_code: str = Field(min_length=1, max_length=100)
+    client_code: str = Field(min_length=1)
+    row_key: UUID | None = None
+    sampled_date: date | None = None
+    sampled_time: time | None = None
     borehole: str = Field(default="", max_length=100)
     material: str = Field(min_length=1, max_length=100)
     depth_from: Decimal | None = Field(default=None, ge=0)
@@ -41,6 +44,8 @@ class Sample(Model):
 
     @model_validator(mode="after")
     def valid_sample(self):
+        if self.sampled_time and (not self.sampled_date or self.sampled_time.tzinfo):
+            raise ValueError("La hora de Lima requiere fecha de muestreo.")
         if self.depth_from is not None and self.depth_to is not None and self.depth_to < self.depth_from:
             raise ValueError("Profundidades inválidas")
         if len(set(self.assay_ids)) != len(self.assay_ids):
@@ -49,6 +54,8 @@ class Sample(Model):
 
 
 class RequestCreate(Model):
+    assay_columns: list[UUID] | None = Field(default=None, max_length=1000)
+    draft_key: UUID | None = None
     project_id: str | None = Field(default=None, min_length=1, max_length=100)
     notes: str = Field(default="", max_length=5000)
     target_date: date | None = None
@@ -64,7 +71,7 @@ class RequestEdit(RequestCreate, Version):
 
 
 class DraftSample(Sample):
-    client_code: str | None = Field(default=None, max_length=100)
+    client_code: str | None = None
     material: str | None = Field(default=None, max_length=100)
 
     @field_validator("client_code", "material", mode="before")
@@ -193,6 +200,7 @@ class ReceivedSample(Model):
 
 
 class Reception(Version):
+    operation_id: UUID | None = None
     received_at: datetime
     transport: str = Field(default="", max_length=200)
     reason: str = Field(default="", max_length=3000)

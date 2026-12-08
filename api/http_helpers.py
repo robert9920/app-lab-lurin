@@ -1,21 +1,22 @@
 import functools
 import json
 import logging
-from datetime import date, datetime
+from datetime import date, time
 from decimal import Decimal
+from time import perf_counter
 from uuid import UUID
 
 import azure.functions as func
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
-from database import engine
+from database import db_elapsed, engine
 from errors import AppError
 
 
 def encode(value):
-    if isinstance(value, (UUID, date, datetime, Decimal)):
-        return str(value) if not isinstance(value, (date, datetime)) else value.isoformat()
+    if isinstance(value, (UUID, date, time, Decimal)):
+        return str(value) if not isinstance(value, (date, time)) else value.isoformat()
     raise TypeError(type(value).__name__)
 
 
@@ -105,10 +106,18 @@ def uid(value):
 def endpoint(fn):
     @functools.wraps(fn)
     def wrapped(req):
+        started = perf_counter()
+        measure = fn.__name__ == "requests" and req.method == "GET"
+        token = db_elapsed.set(0.0) if measure else None
         try:
             with engine().begin() as db:
                 result = fn(db, req)
-            return result if isinstance(result, func.HttpResponse) else json_response(result)
+            response = result if isinstance(result, func.HttpResponse) else json_response(result)
+            if measure:
+                response.headers["Server-Timing"] = (
+                    f"sql;dur={db_elapsed.get() * 1000:.1f}, function;dur={(perf_counter() - started) * 1000:.1f}"
+                )
+            return response
         except AppError as e:
             return json_response({"error": e.message}, e.status, e.headers)
         except IntegrityError:
@@ -116,6 +125,10 @@ def endpoint(fn):
         except Exception as error:
             logging.getLogger(__name__).error("Unhandled request failure: %s", type(error).__name__)
             return json_response({"error": "No se pudo completar la operación."}, 500)
+
+        finally:
+            if token is not None:
+                db_elapsed.reset(token)
 
     # functools.wraps sets __wrapped__, which inspect.signature() follows by
     # default. The Azure Functions worker uses inspect.signature() to index

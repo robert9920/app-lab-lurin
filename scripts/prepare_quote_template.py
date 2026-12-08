@@ -48,7 +48,7 @@ REPLACED_LINES = {
     "delivery": ((235, 257, 55),),
     "payment": ((372, 394, 70), (396, 407, 70)),
     "exclusions_5": ((663, 685, 70),),
-    "signature": ((416, 428, 300),),
+    "signature": ((399, 428, 300),),
 }
 FONTS = ("ArialMT", "Arial-BoldMT", "Arial-ItalicMT")
 EXTENDABLE_BOTTOM_RULES = {"currency": 207.38, "signature": 431.47}

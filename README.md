@@ -1,10 +1,26 @@
-# Laboratorio Lara Consulting · esquema 10
+# Laboratorio Lara Consulting · esquema 12
 
 Aplicación de solicitudes, recepción, ensayos, informes y cotizaciones. React JavaScript, Vite y Tailwind CSS en `client`. Python 3.12 y Azure Functions HTTP en `api`. PostgreSQL como persistencia real. Interfaz en español y fechas de Lima.
 
+## Cotizaciones y muestras · esquema 12
+
+Desde la versión 11 aplica [SQL 10](sql/10_mejoras_muestras.sql). Cotizaciones muestra la revisión más reciente que cumple los filtros, con la fecha de generación según Lima. Usa los selectores Cliente y Persona de contacto, cuyo nombre sale del campo Atención.
+
+El código de muestra es único dentro de una solicitud y una calicata o sondaje. Una calicata vacía cuenta como un punto distinto. El autor puede retirar un ensayo pendiente o rechazado sin trabajo registrado de una solicitud abierta. El historial conserva el motivo de rechazo si existía. Las cotizaciones nuevas usan el bloque de firmas alineado.
+
+## Registro de muestras · esquema 11
+
+Con la base en versión 10 aplica únicamente [SQL 09](sql/09_registro_muestras.sql). En local usa lab_lc_v3 y reinicia Functions y Vite en las dos ventanas de Anaconda.
+
+La solicitud guarda el borrador tras dos segundos sin cambios. **Guardado** confirma la escritura. Si vence la sesión, vuelve a identificarte con la misma cuenta en la pestaña abierta para recuperar las ediciones y fotos pendientes. El envío al laboratorio sigue siendo explícito.
+
+En **Muestras y ensayos**, añade cada ensayo una vez y marca sus muestras. La fila inferior cuenta las asignaciones. Excel admite al final la fecha de muestreo AAAA-MM-DD y la hora local opcional HH:MM. **Fotografías** permite una global o una por muestra. Recepción conserva cada llegada por separado. Se admiten fotos fijas JPEG, PNG y WebP de hasta 10 MiB y 32 megapíxeles. La ficha muestra las fotografías autorizadas.
+
+Jefatura puede seleccionar varios ensayos y aplicar una decisión común antes de guardar. En Cotizaciones, **Vigencia hasta** permite cambiar la fecha propuesta por las reglas o volver al cálculo automático.
+
 ## Cambios y compatibilidad
 
-Producción conserva la base **lab_lc** y local **lab_lc_v3**. El esquema **10** contiene catorce tablas. Los nombres JSON existentes se conservan mediante `api/schema_names.py`. El proyecto es un código de texto en `solicitudes.proyecto_id`, sin FK entre bases. `empresa_id` conserva la empresa de la solicitud aunque después se cambie la empresa del autor.
+Producción conserva la base **lab_lc** y local **lab_lc_v3**. El esquema **12** contiene quince tablas. Los nombres JSON existentes se conservan mediante `api/schema_names.py`. El proyecto es un código de texto en `solicitudes.proyecto_id`, sin FK entre bases. `empresa_id` conserva la empresa de la solicitud aunque después se cambie la empresa del autor.
 
 El acceso sigue usando contraseña Argon2id, sesiones opacas y CSRF. El administrador crea usuarios y restablece contraseñas; no se envían correos ni enlaces. Sin MFA, invitaciones ni FERNET_KEY. Fernet cifraba secretos de funciones retiradas y nunca intervino en el hash de contraseñas. No se puede recuperar una contraseña del hash.
 
@@ -34,7 +50,7 @@ La API devuelve `429` con `Retry-After` expresado en segundos. Los contadores de
 
 ### Actualizar el esquema de 9 a 10
 
-Respalda base y archivos privados. Con la API detenida y la base en versión **9**, ejecuta solo [SQL 08](sql/08_cotizaciones.sql) como propietario. La migración conserva registros y correlativos. Verifica versión **10**, configura las cuentas bancarias en el backend y publica **api** y **client** desde VS Code. Para instalaciones nuevas, SQL01 instala directamente el esquema 10. No volver a ejecutar SQL06, que reinicia datos operativos. [Guía de publicación](docs/deployment.md)
+Respalda base y archivos privados. Con la API detenida y la base en versión **9**, ejecuta solo [SQL 08](sql/08_cotizaciones.sql) como propietario. La migración conserva registros y correlativos. Verifica versión **10**, configura las cuentas bancarias en el backend y publica **api** y **client** desde VS Code. Para instalaciones nuevas, SQL01 instala directamente el esquema 12. No volver a ejecutar SQL06, que reinicia datos operativos. [Guía de publicación](docs/deployment.md)
 
 ## Antecedente: actualizar esquema 8 a 9
 
@@ -67,7 +83,7 @@ La actualización **conserva todos los datos y correlativos**. Azure sigue usand
 5. Publicar **api** y **client** coordinadamente; conservar variables, origen, proxy, TLS, identidad Blob y comandos de inicio. **No se necesitan nuevas variables ni servicios Azure.** No mezclar paquetes anteriores con esquema 8. No ejecutar SQL01, demo ni SQL06 otra vez sobre esta instalación.
 6. Comprobar login conservado, precios, nueva solicitud sin título, coordenadas por muestra, selección de ensayos, aprobación, recepción e informe. Para revertir, restaurar conjuntamente base y paquetes anteriores.
 
-`python manage.py migrate` instala una base vacía o reconoce el esquema 10. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
+`python manage.py migrate` instala una base vacía o reconoce el esquema 12. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
 
 ## Catálogo y estimaciones económicas
 
@@ -93,7 +109,7 @@ Requisitos: Anaconda/Miniconda, PostgreSQL en ejecución, Python 3.12, Node.js 2
 
 ### Base vacía
 
-En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 10. **No ejecutar 05–08 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
+En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 12. **No ejecutar 05–10 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
 
 ### Ventana 1: backend
 
@@ -129,7 +145,7 @@ python manage.py bootstrap
 func start
 ```
 
-`migrate` instala una base vacía o reconoce el esquema 10. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
+`migrate` instala una base vacía o reconoce el esquema 12. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
 
 ### Ventana 2: frontend
 
@@ -265,7 +281,7 @@ npm test
 npm run build
 ```
 
-Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 10, por ejemplo lab_lc_v10_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
+Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 12, por ejemplo lab_lc_v12_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
 
 `scripts/verify_schema9.py` verifica instalación limpia y migración8→9 sin pérdida de registros usando únicamente lab_lc_v9_clean_test y lab_lc_v9_migration_test, vacías y locales. Configurar TEST_CLEAN_DATABASE_URL y TEST_MIGRATION_DATABASE_URL privados. Comprueba columnas, todos los registros, correlativos, versión y triggers, y rechaza repetir la migración.
 
@@ -476,6 +492,7 @@ Solicitud del autor; empresa conservada y código externo de proyecto sin FK ent
 | `version` | `integer` | Sí | `1` | — | Contador de concurrencia del agregado: aumenta con cambios de muestras, ensayos, comentarios, informes o estado. |
 | `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
 | `actualizado_en` | `timestamptz` | Sí | `now()` | — | Instante del último cambio de la solicitud o cualquiera de sus elementos. |
+| `columnas_ensayos` | `uuid_array` | Sí | `'{}'::uuid[]` | — | UUID de ensayos en el orden de columnas elegido, incluso sin marcas. |
 
 ### muestras
 
@@ -485,7 +502,7 @@ Una identidad de muestra desde la declaración hasta la recepción. Conserva la 
 |---|---|---|---|---|---|
 | `id` | `uuid` | Sí | `gen_random_uuid()` | PK | Identificador interno del registro; no acredita acceso. |
 | `solicitud_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | solicitudes.id | Solicitud propietaria; determina el proyecto autorizado. |
-| `codigo_cliente` | `text` | No | `NULL` | — | Código declarado por el cliente, único por solicitud cuando está informado. NULL admite filas parciales de borrador; obligatorio antes del envío. |
+| `codigo_cliente` | `text` | No | `NULL` | — | Código declarado por el cliente, único por solicitud y calicata o sondaje cuando está informado. NULL admite filas parciales de borrador; obligatorio antes del envío. |
 | `calicata_sondaje` | `text` | Sí | `''::text` | — | Calicata, sondaje o punto de extracción. |
 | `material` | `text` | No | `'Suelo'::text` | — | Tipo de muestra declarado. NULL solo en borradores incompletos; obligatorio antes del envío. El formulario no inventa un tipo. |
 | `coordenada_este` | `numeric` | No | `NULL` | — | Coordenada este opcional. NULL si se desconoce; no se convierte ni se presume sistema de referencia. |
@@ -504,6 +521,9 @@ Una identidad de muestra desde la declaración hasta la recepción. Conserva la 
 | `observaciones_recepcion` | `text` | Sí | `''::text` | — | Observación visible de recepción; obligatoria si la condición recibida no es OK. |
 | `codigo_recepcion` | `text` | No | `NULL` | — | Código manual normalizado en mayúsculas, compartido por muestras recibidas juntas; obligatorio al recibir. |
 | `codigo_laboratorio` | `text` | No | `NULL` | — | Código manual normalizado en mayúsculas y único en el laboratorio; obligatorio al recibir. |
+| `fecha_muestreo` | `date` | No | `NULL` | — | Fecha local de muestreo en Lima. |
+| `hora_muestreo` | `time_without_time_zone` | No | `NULL` | — | Hora local opcional, requiere fecha. |
+| `posicion` | `integer` | Sí | `0` | — | Orden de declaración de la muestra. |
 
 ### ensayos_muestra
 
@@ -582,7 +602,7 @@ Versiones instaladas, independientes del nombre de la base. El esquema actual es
 
 | Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
 |---|---|---|---|---|---|
-| `version` | `integer` | Sí | `Sin valor; debe suministrarse` | PK | Versión instalada, PK. Instalación limpia: 10. Las migraciones conservan también las versiones previas. |
+| `version` | `integer` | Sí | `Sin valor; debe suministrarse` | PK | Versión instalada, PK. Instalación limpia: 11. Las migraciones conservan también las versiones previas. |
 | `aplicado_en` | `timestamptz` | Sí | `now()` | — | Instante de instalación de la versión del esquema. |
 
 ### reglas_cotizacion
@@ -640,6 +660,22 @@ Emisiones inmutables con cálculo, condiciones y referencia al PDF privado.
 | `sha256` | `text` | Sí | `Sin valor; debe suministrarse` | — | Resumen SHA-256 del contenido para comprobación de integridad. |
 | `tamano_bytes` | `integer` | Sí | `Sin valor; debe suministrarse` | — | Tamaño del PDF en bytes, entre 1 y 20 MiB. |
 | `emitido_por` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Cuenta autenticada responsable de la emisión. |
+| `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
+
+### fotos
+
+Fotografías privadas de una solicitud o una operación de recepción.
+
+| Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Sí | `Sin valor; debe suministrarse` | PK | Identificador interno del registro; no acredita acceso. |
+| `solicitud_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | solicitudes.id | Solicitud propietaria; determina el proyecto autorizado. |
+| `muestra_id` | `uuid` | No | `NULL` | muestras.id | Muestra sobre la que se solicita y ejecuta el ensayo. |
+| `operacion` | `uuid` | No | `NULL` | — | UUID del registro de recepción. NULL para la declaración. |
+| `alcance` | `uuid_array` | Sí | `Sin valor; debe suministrarse` | — | Muestras representadas por la foto. |
+| `clave_archivo` | `text` | Sí | `Sin valor; debe suministrarse` | — | Clave privada del archivo en Blob o en UPLOAD_DIR; nunca es una URL pública. |
+| `formato` | `text` | Sí | `Sin valor; debe suministrarse` | — | Tipo MIME verificado de la imagen. |
+| `autor_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Usuario responsable del evento; puede ser NULL en un evento del sistema. |
 | `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
 
 <!-- END FIELD DICTIONARY -->

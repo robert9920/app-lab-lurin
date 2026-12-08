@@ -1,3 +1,4 @@
+import { PhotoGallery } from "../components/RequestPhotos";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { useState, useEffect } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -209,6 +210,12 @@ export default function RequestDetail() {
                           <td>
                             <b>{s.client_code || "Muestra sin definir"}</b>
                             <small className="block">{s.borehole}</small>
+                            {s.sampled_date && (
+                              <small className="block">
+                                Muestreo: {fmtDate(s.sampled_date)}{" "}
+                                {s.sampled_time?.slice(0, 5)}
+                              </small>
+                            )}
                           </td>
                           <td>
                             {s.material || "Tipo sin definir"}
@@ -255,6 +262,7 @@ export default function RequestDetail() {
                     </tbody>
                   </table>
                 </div>
+                <PhotoGallery request={r} />
                 <div className="summary-footer">
                   {r.notes && (
                     <div className="general-comment">
@@ -356,7 +364,11 @@ export default function RequestDetail() {
                     {r.samples.map((s) => (
                       <div className="due-row" key={s.id}>
                         <div>
-                          <b>{s.client_code}</b>
+                          <b>
+                            {[s.borehole, s.client_code]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </b>
                           <p>{s.reception_notes}</p>
                           <small>
                             {fmtDate(s.received_at)} · {s.transport}
@@ -407,7 +419,9 @@ export default function RequestDetail() {
                               )
                             }
                           />
-                          {s.client_code} · {s.codigo_laboratorio}
+                          {[s.borehole, s.client_code, s.codigo_laboratorio]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </label>
                       ))}
                     <p className="muted">
@@ -540,6 +554,7 @@ export default function RequestDetail() {
                 ))}
               </>
             )}
+            {tab === "reception" && <PhotoGallery request={r} reception />}
           </section>
         </>
       ) : (

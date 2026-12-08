@@ -1,10 +1,11 @@
+import RequestSearch from "../components/RequestSearch";
 import { assayStatuses } from "../services/statuses";
 import useErrorNotice from "../hooks/useErrorNotice";
 import SearchSelect from "../components/SearchSelect";
 import RequesterFilters from "../components/RequesterFilters";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { api, messageOf } from "../services/api";
+import { peekRead, api, messageOf } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import {
   PageHead,
@@ -28,21 +29,26 @@ export default function WorkPage() {
     [revision, setRevision] = useState(0),
     [loading, setLoading] = useState(true);
   const [filterEpoch, setFilterEpoch] = useState(0);
+  const showTechnicians = user.roles.some((r) =>
+    ["ADMIN", "MANAGER"].includes(r),
+  );
   const query = params.toString();
   useEffect(() => {
     Promise.all([
       api.get("/projects"),
-      api.get("/technicians"),
+      showTechnicians ? api.get("/technicians") : Promise.resolve({ data: [] }),
       api.get("/catalog"),
     ])
       .then(([p, t, c]) =>
         setOptions({ projects: p.data, technicians: t.data, catalog: c.data }),
       )
       .catch((e) => setError(messageOf(e)));
-  }, [setError]);
+  }, [setError, showTechnicians]);
   useEffect(() => {
     let live = true;
-    setLoading(true);
+    const cached = peekRead("/work?" + query);
+    if (cached) setData(cached);
+    setLoading(!cached);
     api
       .get("/work?" + query)
       .then((r) => {
@@ -87,9 +93,10 @@ export default function WorkPage() {
             </div>
             <div className="form-grid" key={filterEpoch}>
               <Field label="Solicitud (código)">
-                <input
+                <RequestSearch
+                  placeholder="Código de solicitud"
                   value={params.get("request_q") || ""}
-                  onChange={(e) => filter("request_q", e.target.value)}
+                  onChange={(v) => filter("request_q", v)}
                 />
               </Field>
               {[

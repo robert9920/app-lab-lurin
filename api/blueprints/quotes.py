@@ -11,6 +11,7 @@ from quote_validation import QuoteInput, QuoteIssue, QuoteRules
 from security import rate_limit, require_role, session
 from services import quotes as service
 from services import storage
+from services.filters import date_filters
 
 bp = func.Blueprint()
 
@@ -21,23 +22,68 @@ def quoter(db, req):
     return user
 
 
+QUOTE_NAMES = {key: f"btrim(v.datos->'calculation'->'header'->>'{key}')" for key in ("customer", "contact")}
+
+
+def quote_name_id(name):
+    return f"md5(lower({name}))"
+
+
 @bp.route(route="quotes", methods=["GET"])
 @endpoint
 def quote_history(db, req):
     quoter(db, req)
+    filters = [
+        "(q.codigo ILIKE :q OR r.codigo ILIKE :q OR "
+        + QUOTE_NAMES["customer"]
+        + " ILIKE :q OR "
+        + QUOTE_NAMES["contact"]
+        + " ILIKE :q)"
+    ]
+    params = {"q": "%" + req.params.get("q", "").strip()[:150] + "%"}
+    for key, field in QUOTE_NAMES.items():
+        if req.params.get(key):
+            params[key] = req.params[key]
+            filters.append(quote_name_id(field) + "=:" + key)
+    date_filters(req, "v.creado_en", filters, params)
     return page_result(
         db,
         req,
         """SELECT q.id,q.codigo,q.solicitud_id,r.codigo request_code,v.id document_id,v.revision,
         v.creado_en,v.datos->'calculation'->'header'->>'customer' customer,
+        v.datos->'calculation'->'header'->>'contact' contact,
         v.datos->'calculation'->'header'->>'issue_date' issue_date,
         v.datos->'calculation'->>'total' total,v.datos->>'issuer_name' issuer_name""",
         """FROM cotizaciones q LEFT JOIN solicitudes r ON r.id=q.solicitud_id
-        JOIN LATERAL (SELECT * FROM revisiones_cotizacion v WHERE v.cotizacion_id=q.id
-         ORDER BY v.revision DESC LIMIT 1) v ON true""",
-        """(q.codigo ILIKE :q OR r.codigo ILIKE :q OR v.datos->'calculation'->'header'->>'customer' ILIKE :q)""",
-        {"q": "%" + req.params.get("q", "").strip()[:150] + "%"},
+        JOIN LATERAL (SELECT v.* FROM revisiones_cotizacion v WHERE v.cotizacion_id=q.id AND """
+        + " AND ".join(filters)
+        + " ORDER BY v.revision DESC LIMIT 1) v ON true",
+        "true",
+        params,
         "v.creado_en DESC,q.id",
+    )
+
+
+@bp.route(route="quotes/filter-options", methods=["GET"])
+@endpoint
+def quote_filter_options(db, req):
+    quoter(db, req)
+    field = QUOTE_NAMES.get(req.params.get("kind"))
+    if field is None:
+        raise AppError(400, "Selecciona Cliente o Persona de contacto.")
+    key = quote_name_id(field)
+    return page_result(
+        db,
+        req,
+        "SELECT id,name",
+        f"""FROM (
+          SELECT {key} id,min({field}) name FROM revisiones_cotizacion v
+          WHERE {field} <> '' AND {field} ILIKE :q
+          GROUP BY {key}
+        ) options""",
+        "(:selected='' OR id=:selected)",
+        {"q": "%" + req.params.get("q", "").strip()[:200] + "%", "selected": req.params.get("selected", "")},
+        "lower(name),name,id",
     )
 
 

@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import {
+  Link,
+  Route,
+  Routes,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import {
   Button,
   Empty,
@@ -51,16 +58,92 @@ function Panels({ children }) {
   return <div className="quote-panels">{children}</div>;
 }
 
+function QuoteSearch({ filters, apply }) {
+  const [draft, setDraft] = useState(filters);
+  const [epoch, setEpoch] = useState(0);
+  const change = (key, value) => setDraft((old) => ({ ...old, [key]: value }));
+  return (
+    <form
+      className="quote-search quote-history-filters"
+      onSubmit={(event) => {
+        event.preventDefault();
+        apply(draft);
+      }}
+    >
+      <Field label="Buscar cotización">
+        <input
+          value={draft.q}
+          maxLength={150}
+          placeholder="Número, solicitud o nombre"
+          onChange={(e) => change("q", e.target.value)}
+        />
+      </Field>
+      {[
+        ["customer", "Cliente", "Todos los clientes"],
+        ["contact", "Persona de contacto", "Todos los contactos"],
+      ].map(([key, label, placeholder]) => (
+        <Field key={key} label={label}>
+          <SearchSelect
+            key={epoch}
+            value={draft[key]}
+            onChange={(value) => change(key, value)}
+            placeholder={placeholder}
+            remote={"/quotes/filter-options?kind=" + key}
+          />
+        </Field>
+      ))}
+      <Field label="Generada desde">
+        <input
+          type="date"
+          value={draft.created_from}
+          max={draft.created_to || undefined}
+          onChange={(e) => change("created_from", e.target.value)}
+        />
+      </Field>
+      <Field label="Generada hasta">
+        <input
+          type="date"
+          value={draft.created_to}
+          min={draft.created_from || undefined}
+          onChange={(e) => change("created_to", e.target.value)}
+        />
+      </Field>
+      <div className="actions">
+        <Button type="submit">Buscar</Button>
+        <Button
+          type="button"
+          onClick={() => {
+            setDraft(Object.fromEntries(quoteFilters.map((key) => [key, ""])));
+            setEpoch((value) => value + 1);
+            apply({});
+          }}
+        >
+          Limpiar
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const quoteFilters = ["q", "customer", "contact", "created_from", "created_to"];
+
 function History() {
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number(params.get("page")) || 1);
   const [error, setError] = useErrorNotice();
+  const filters = Object.fromEntries(
+    quoteFilters.map((key) => [key, params.get(key) || ""]),
+  );
   const { data, loading } = useQuoteData(
     url,
-    JSON.stringify({ q: search, page, limit: 30 }),
+    JSON.stringify({ ...filters, page, limit: 30 }),
     setError,
   );
+  const goToPage = (n) => {
+    const next = new URLSearchParams(params);
+    next.set("page", n);
+    setParams(next);
+  };
   async function download(row) {
     try {
       await fetchPdf(
@@ -84,35 +167,17 @@ function History() {
         </div>
       </PageHead>
       <section className="card form-card">
-        <form
-          className="quote-search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setPage(1);
-            setSearch(query);
-          }}
-        >
-          <Field label="Buscar cotización">
-            <input
-              value={query}
-              maxLength={150}
-              placeholder="Número, solicitud o cliente"
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </Field>
-          <Button type="submit">Buscar</Button>
-          {search && (
-            <Button
-              onClick={() => {
-                setQuery("");
-                setSearch("");
-                setPage(1);
-              }}
-            >
-              Limpiar
-            </Button>
-          )}
-        </form>
+        <QuoteSearch
+          key={JSON.stringify(filters)}
+          filters={filters}
+          apply={(values) =>
+            setParams(
+              Object.fromEntries(
+                Object.entries(values).filter(([, value]) => value),
+              ),
+            )
+          }
+        />
         <ErrorBox>{error}</ErrorBox>
         {loading ? (
           <Loading>Cargando cotizaciones…</Loading>
@@ -128,6 +193,7 @@ function History() {
                       <th>Cliente</th>
                       <th>Origen</th>
                       <th>Emisión</th>
+                      <th>Generación (Lima)</th>
                       <th>Total</th>
                       <th className="quote-action-cell">Acciones</th>
                     </tr>
@@ -139,9 +205,22 @@ function History() {
                           <strong>{row.code}</strong>
                           <small className="block">Rev. {row.revision}</small>
                         </td>
-                        <td>{row.customer}</td>
+                        <td>
+                          {row.customer}
+                          {row.contact && (
+                            <small className="block">{row.contact}</small>
+                          )}
+                        </td>
                         <td>{row.request_code || "Directa"}</td>
                         <td>{dateLabel(row.issue_date)}</td>
+                        <td>
+                          {row.created_at
+                            ? new Date(row.created_at).toLocaleDateString(
+                                "es-PE",
+                                { timeZone: "America/Lima" },
+                              )
+                            : "—"}
+                        </td>
                         <td>{money(row.total)}</td>
                         <td className="quote-action-cell">
                           <div className="quote-actions">
@@ -167,12 +246,15 @@ function History() {
                   {data.total === 1 ? "cotización" : "cotizaciones"} · Página{" "}
                   {page}
                 </span>
-                <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                <Button
+                  disabled={page === 1}
+                  onClick={() => goToPage(page - 1)}
+                >
                   Anterior
                 </Button>
                 <Button
                   disabled={page * data.limit >= data.total}
-                  onClick={() => setPage(page + 1)}
+                  onClick={() => goToPage(page + 1)}
                 >
                   Siguiente
                 </Button>
@@ -765,9 +847,37 @@ function Editor({ prepared, catalog }) {
                   />
                 </Field>
               ))}
-              <Field label="Vigencia hasta">
-                <input value={dateLabel(view?.valid_until)} readOnly />
-              </Field>
+              <div>
+                <Field label="Vigencia hasta">
+                  <input
+                    type="date"
+                    min={header.issue_date}
+                    disabled={!!busy}
+                    value={
+                      header.valid_until ||
+                      (header.issue_date && prepared.validity_days != null
+                        ? new Date(
+                            Date.parse(header.issue_date) +
+                              prepared.validity_days * 86400000,
+                          )
+                            .toISOString()
+                            .slice(0, 10)
+                        : view?.valid_until || "")
+                    }
+                    onChange={(e) =>
+                      changeHeader("valid_until", e.target.value || null)
+                    }
+                  />
+                </Field>
+                {header.valid_until && (
+                  <Button
+                    type="button"
+                    onClick={() => changeHeader("valid_until", null)}
+                  >
+                    Usar vigencia automática
+                  </Button>
+                )}
+              </div>
             </div>
           </section>
           {linked && (
@@ -820,7 +930,9 @@ function Editor({ prepared, catalog }) {
                                 changeGroup(group, task, e.target.checked)
                               }
                             />{" "}
-                            {task.sample_code || "Muestra sin código"}
+                            {[task.sample_borehole, task.sample_code]
+                              .filter(Boolean)
+                              .join(" · ") || "Muestra sin código"}
                           </label>
                         ))}
                       </div>

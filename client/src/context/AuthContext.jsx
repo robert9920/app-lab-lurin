@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { setEditorOwner } from "../services/editorSession";
 import { api, setCsrf } from "../services/api";
 const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [auth, setAuth] = useState(null),
     [loading, setLoading] = useState(true);
   function accept(data) {
+    if (data?.user) setEditorOwner(data.user.id);
     setCsrf(data?.csrf);
     setAuth(data);
   }
@@ -22,6 +24,7 @@ export function AuthProvider({ children }) {
     try {
       await api.post("/auth/logout", {});
     } finally {
+      setEditorOwner(null);
       accept(null);
     }
   }

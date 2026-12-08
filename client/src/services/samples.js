@@ -1,4 +1,7 @@
 export const blankSample = () => ({
+  row_key: crypto.randomUUID(),
+  sampled_date: "",
+  sampled_time: "",
   client_code: "",
   borehole: "",
   material: "",
@@ -28,6 +31,8 @@ export function parseSamples(text) {
         notes = "",
         easting = "",
         northing = "",
+        sampled_date = "",
+        sampled_time = "",
       ] = row.split("\t");
       return {
         ...blankSample(),
@@ -41,6 +46,8 @@ export function parseSamples(text) {
         notes,
         easting,
         northing,
+        sampled_date,
+        sampled_time,
       };
     });
 }
@@ -50,6 +57,9 @@ export function prepareSample(s) {
   const depth = (v) => (v === "" || v == null ? null : String(v));
   return {
     ...(s.id ? { id: s.id } : {}),
+    ...(!s.id && s.row_key ? { row_key: s.row_key } : {}),
+    sampled_date: s.sampled_date || null,
+    sampled_time: s.sampled_time || null,
     client_code: s.client_code,
     borehole: s.borehole,
     material: s.material,
@@ -65,23 +75,48 @@ export function prepareSample(s) {
 }
 export function hasSampleData(s) {
   return Object.entries(s).some(([key, value]) =>
-    key === "id"
-      ? !!value
-      : Array.isArray(value)
-        ? value.length > 0
-        : value != null && String(value).trim() !== "",
+    key === "row_key"
+      ? false
+      : key === "id"
+        ? !!value
+        : Array.isArray(value)
+          ? value.length > 0
+          : value != null && String(value).trim() !== "",
   );
+}
+
+function sampleKey(row) {
+  const code = row.client_code?.trim();
+  return code ? JSON.stringify([row.borehole?.trim() || "", code]) : "";
 }
 
 export function sampleErrors(s, rows, { required = true } = {}) {
   const errors = {};
+  if (s.sampled_time && !s.sampled_date)
+    errors.sampled_date = "Indica la fecha de muestreo para registrar la hora.";
   if (required && !s.client_code.trim())
     errors.client_code = "Indica la muestra.";
   else if (
     s.client_code.trim() &&
-    rows.filter((r) => r.client_code.trim() === s.client_code.trim()).length > 1
+    rows.filter((r) => sampleKey(r) === sampleKey(s)).length > 1
   )
-    errors.client_code = "Código repetido.";
+    errors.client_code = "Código repetido en la misma calicata o sondaje.";
+  if (s.sampled_date) {
+    const parsed = new Date(s.sampled_date + "T00:00:00Z");
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(s.sampled_date) ||
+      !Number.isFinite(parsed.valueOf()) ||
+      parsed.toISOString().slice(0, 10) !== s.sampled_date
+    )
+      errors.sampled_date = "Ingresa una fecha válida (AAAA-MM-DD).";
+  }
+  if (
+    s.sampled_time &&
+    !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,6})?)?$/.test(s.sampled_time)
+  )
+    errors.sampled_time = "Ingresa la hora de Lima en formato HH:mm.";
+  if (!s.id && s.material && !["Suelo", "Relave"].includes(s.material))
+    errors.material = "Selecciona Suelo o Relave.";
   if (required && !s.material.trim()) errors.material = "Indica el tipo.";
   for (const k of ["depth_from", "depth_to", "quantity", "weight"]) {
     if (
@@ -128,4 +163,37 @@ export function sampleErrors(s, rows, { required = true } = {}) {
   )
     errors.depth_to = "Menor que inicial.";
   return errors;
+}
+
+// Preserve the last valid field values on the server while the editor keeps the raw input.
+export function draftRows(rows, saved = []) {
+  const previous = new Map(saved.map((row) => [row.id || row.row_key, row]));
+  const result = rows.map((row) => {
+    const errors = sampleErrors(row, rows, { required: false });
+    const keys = new Set(Object.keys(errors));
+    if (keys.has("client_code")) keys.add("borehole");
+    if (!keys.size) return row;
+    if (keys.has("sampled_date") || keys.has("sampled_time")) {
+      keys.add("sampled_date");
+      keys.add("sampled_time");
+    }
+    if (keys.has("depth_from") || keys.has("depth_to")) {
+      keys.add("depth_from");
+      keys.add("depth_to");
+    }
+    const old = previous.get(row.id || row.row_key);
+    return {
+      ...row,
+      ...Object.fromEntries([...keys].map((key) => [key, old?.[key] ?? ""])),
+    };
+  });
+  // A restored code may also be in use by a different, newly edited row.
+  const codes = result.map(sampleKey).filter(Boolean);
+  if (new Set(codes).size !== codes.length)
+    return result.map((row) => ({
+      ...row,
+      client_code: previous.get(row.id || row.row_key)?.client_code ?? "",
+      borehole: previous.get(row.id || row.row_key)?.borehole ?? "",
+    }));
+  return result;
 }

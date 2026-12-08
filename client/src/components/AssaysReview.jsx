@@ -9,6 +9,19 @@ export default function AssaysReview({ request, onDone, onClose }) {
     [attempted, setAttempted] = useState(false),
     [busy, setBusy] = useState(false);
   const [error, setError] = useErrorNotice();
+  const [checked, setChecked] = useState([]);
+  const [commonReason, setCommonReason] = useState("");
+  function applyGroup(decision) {
+    setDecisions((old) => ({
+      ...old,
+      ...Object.fromEntries(
+        checked.map((id) => [
+          id,
+          { decision, reason: decision === "REJECTED" ? commonReason : "" },
+        ]),
+      ),
+    }));
+  }
   function update(id, key, value) {
     setDecisions((old) => ({ ...old, [id]: { ...old[id], [key]: value } }));
   }
@@ -54,10 +67,46 @@ export default function AssaysReview({ request, onDone, onClose }) {
           seguirán pendientes.
         </p>
         <ErrorBox>{error}</ErrorBox>
+        <div className="actions review-bulk">
+          <label>
+            Motivo común de rechazo
+            <input
+              value={commonReason}
+              maxLength={3000}
+              onChange={(e) => setCommonReason(e.target.value)}
+            />
+          </label>
+          <Button
+            type="button"
+            disabled={busy || !checked.length}
+            onClick={() => applyGroup("APPROVED")}
+          >
+            Aprobar seleccionados
+          </Button>
+          <Button
+            type="button"
+            disabled={busy || !checked.length}
+            onClick={() => applyGroup("REJECTED")}
+          >
+            Rechazar seleccionados
+          </Button>
+        </div>
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
+                <th>
+                  <input
+                    aria-label="Seleccionar todos los ensayos"
+                    type="checkbox"
+                    checked={
+                      tasks.length > 0 && tasks.length === checked.length
+                    }
+                    onChange={(e) =>
+                      setChecked(e.target.checked ? tasks.map((t) => t.id) : [])
+                    }
+                  />
+                </th>
                 <th>Muestra / ensayo</th>
                 <th>Decisión</th>
                 <th>Motivo</th>
@@ -67,7 +116,25 @@ export default function AssaysReview({ request, onDone, onClose }) {
               {tasks.map((t) => (
                 <tr key={t.id}>
                   <td>
-                    <b>{t.sample_code}</b>
+                    <input
+                      type="checkbox"
+                      aria-label={`Seleccionar ${t.sample_code} · ${t.name || t.assay_name}`}
+                      checked={checked.includes(t.id)}
+                      onChange={(e) =>
+                        setChecked((old) =>
+                          e.target.checked
+                            ? [...old, t.id]
+                            : old.filter((id) => id !== t.id),
+                        )
+                      }
+                    />
+                  </td>
+                  <td>
+                    <b>
+                      {[t.sample_borehole, t.sample_code]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </b>
                     <small className="block">{t.name || t.assay_name}</small>
                   </td>
                   <td>

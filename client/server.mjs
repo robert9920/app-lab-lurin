@@ -31,7 +31,7 @@ app.use(
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", "data:"],
+        imgSrc: ["'self'", "data:", "blob:"],
         connectSrc: ["'self'"],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
@@ -72,7 +72,18 @@ app.use(
     changeOrigin: true,
     proxyTimeout: 60000,
     on: {
-      proxyReq(proxyReq) {
+      proxyRes(proxyRes, req) {
+        if (req.proxyStarted !== undefined) {
+          const timings = proxyRes.headers["server-timing"];
+          proxyRes.headers["server-timing"] =
+            (timings ? timings + ", " : "") +
+            "proxy;dur=" +
+            (performance.now() - req.proxyStarted).toFixed(1);
+        }
+      },
+      proxyReq(proxyReq, req) {
+        if (req.method === "GET" && req.url.split("?")[0] === "/api/requests")
+          req.proxyStarted = performance.now();
         proxyReq.removeHeader("x-functions-key");
         proxyReq.setHeader(
           "x-functions-key",

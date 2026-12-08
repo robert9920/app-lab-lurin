@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from database import execute
+from database import execute, one
 from errors import AppError
 from services import workflow as w
 from test_workflow import FUNCTIONS, RID, identity, invoke
@@ -36,7 +36,18 @@ def test_cancelled_excluded_and_completed_weekly(db, users):
     data = json.loads(response.get_body())
     assert data["totals"]["open"] == 3
     assert data["totals"]["unassigned"] == 0
-    assert sum(row["count"] for row in data["weekly"]) == 8
+    expected = one(
+        db,
+        """SELECT count(*) n FROM ensayos_muestra a
+           JOIN muestras m ON m.id=a.muestra_id JOIN solicitudes r ON r.id=m.solicitud_id
+           WHERE a.estado_ensayo='COMPLETED' AND a.estado_revision='APPROVED'
+             AND r.estado_solicitud IN ('APPROVED','CLOSED')
+             AND (a.completado_en AT TIME ZONE 'America/Lima') >=
+                 date_trunc('week',now() AT TIME ZONE 'America/Lima') - interval '7 weeks'
+             AND (a.completado_en AT TIME ZONE 'America/Lima') <
+                 date_trunc('week',now() AT TIME ZONE 'America/Lima') + interval '1 week'""",
+    )["n"]
+    assert sum(row["count"] for row in data["weekly"]) == expected
     filtered = invoke(
         "work",
         headers=identity(db, users["jefe"]),

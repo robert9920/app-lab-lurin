@@ -68,19 +68,23 @@ def request_filters(req, where, params, *, dates=False, definition=False):
             raise AppError(400, "Filtro de ensayos por definir inválido.")
         where.append(("" if value == "true" else "NOT ") + UNDEFINED)
     if dates:
-        parsed = {}
-        for key in ("created_from", "created_to"):
-            if req.params.get(key):
-                try:
-                    parsed[key] = date.fromisoformat(req.params[key])
-                except ValueError:
-                    raise AppError(400, "Fecha de creación inválida.") from None
-        if len(parsed) == 2 and parsed["created_from"] > parsed["created_to"]:
-            raise AppError(400, "La fecha Desde no puede superar Hasta.")
-        for key, value in parsed.items():
+        date_filters(req, "r.creado_en", where, params)
+
+
+def date_filters(req, column, where, params):
+    parsed = {}
+    for key in ("created_from", "created_to"):
+        if req.params.get(key):
             try:
-                boundary = value + timedelta(days=1) if key == "created_to" else value
-                params[key] = datetime.combine(boundary, time(), ZoneInfo("America/Lima"))
-            except OverflowError:
-                raise AppError(400, "Fecha fuera del rango admitido.") from None
-            where.append("r.creado_en" + ("<" if key == "created_to" else ">=") + ":" + key)
+                parsed[key] = date.fromisoformat(req.params[key])
+            except ValueError:
+                raise AppError(400, "Fecha de creación inválida.") from None
+    if len(parsed) == 2 and parsed["created_from"] > parsed["created_to"]:
+        raise AppError(400, "La fecha Desde no puede superar Hasta.")
+    for key, value in parsed.items():
+        try:
+            boundary = value + timedelta(days=1) if key == "created_to" else value
+            params[key] = datetime.combine(boundary, time(), ZoneInfo("America/Lima"))
+        except OverflowError:
+            raise AppError(400, "Fecha fuera del rango admitido.") from None
+        where.append(column + ("<" if key == "created_to" else ">=") + ":" + key)

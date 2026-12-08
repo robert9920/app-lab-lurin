@@ -1,5 +1,5 @@
 ---
-title: Laboratorio Lara Consulting · PostgreSQL v10
+title: Laboratorio Lara Consulting · PostgreSQL v11
 config:
   theme: neutral
 ---
@@ -55,6 +55,7 @@ erDiagram
         integer version
         timestamptz creado_en
         timestamptz actualizado_en
+        uuid_array columnas_ensayos
     }
     muestras {
         uuid id PK
@@ -78,6 +79,9 @@ erDiagram
         text observaciones_recepcion
         text codigo_recepcion
         text codigo_laboratorio
+        date fecha_muestreo
+        time_without_time_zone hora_muestreo
+        integer posicion
     }
     ensayos_muestra {
         uuid id PK
@@ -171,6 +175,17 @@ erDiagram
         uuid emitido_por FK
         timestamptz creado_en
     }
+    fotos {
+        uuid id PK
+        uuid solicitud_id FK
+        uuid muestra_id FK
+        uuid operacion
+        uuid_array alcance
+        text clave_archivo
+        text formato
+        uuid autor_id FK
+        timestamptz creado_en
+    }
     usuarios |o--o{ actividad : "autor_id"
     solicitudes |o--o{ actividad : "solicitud_id"
     usuarios ||--o{ cotizaciones : "creado_por"
@@ -178,6 +193,9 @@ erDiagram
     catalogo_ensayos ||--o{ ensayos_muestra : "ensayo_id"
     muestras ||--o{ ensayos_muestra : "muestra_id"
     usuarios |o--o{ ensayos_muestra : "tecnico_id"
+    usuarios ||--o{ fotos : "autor_id"
+    muestras |o--o{ fotos : "muestra_id"
+    solicitudes ||--o{ fotos : "solicitud_id"
     solicitudes ||--o{ informes : "solicitud_id"
     usuarios ||--o{ informes : "subido_por"
     usuarios |o--o{ muestras : "recibido_por"

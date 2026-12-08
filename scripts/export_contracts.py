@@ -1,4 +1,4 @@
-"""Exporta contratos, diccionario y ERD desde el esquema 10 instalado (solo lectura)."""
+"""Exporta contratos, diccionario y ERD desde el esquema 12 instalado (solo lectura)."""
 
 import json
 import os
@@ -60,7 +60,7 @@ MEANINGS = {
     "version": "Número de versión.",
     "updated_at": "Instante del último cambio de la solicitud o cualquiera de sus elementos.",
     "request_id": "Solicitud propietaria; determina el proyecto autorizado.",
-    "client_code": "Código de muestra declarado por el cliente, único dentro de la solicitud.",
+    "client_code": "Código declarado por el cliente, único dentro de la solicitud y la calicata o sondaje.",
     "borehole": "Calicata, sondaje o punto de extracción.",
     "material": "Descripción del material, por ejemplo suelo, relave o mezcla.",
     "depth_from": "Profundidad inicial en metros; puede desconocerse.",
@@ -225,7 +225,7 @@ OVERRIDES[("solicitudes", "empresa_id")] = (
     "Empresa conservada al crear la solicitud, independiente de cambios posteriores en el usuario. FK empresas.id."
 )
 OVERRIDES[("migraciones_esquema", "version")] = (
-    "Versión instalada, PK. Instalación limpia: 10. Las migraciones conservan también las versiones previas."
+    "Versión instalada, PK. Instalación limpia: 11. Las migraciones conservan también las versiones previas."
 )
 OVERRIDES[("reglas_cotizacion", "id")] = (
     "Clave booleana verdadera que garantiza una sola fila de reglas."
@@ -248,7 +248,7 @@ OVERRIDES[("solicitudes", "proyecto_id")] = (
     "Código AppControlHH o EXTERNO; NULL solo para borrador interno aún sin proyecto. Obligatorio al enviar una solicitud interna. Sin FK."
 )
 OVERRIDES[("muestras", "codigo_cliente")] = (
-    "Código declarado por el cliente, único por solicitud cuando está informado. NULL admite filas parciales de borrador; obligatorio antes del envío."
+    "Código declarado por el cliente, único por solicitud y calicata o sondaje cuando está informado. NULL admite filas parciales de borrador; obligatorio antes del envío."
 )
 OVERRIDES[("muestras", "material")] = (
     "Tipo de muestra declarado. NULL solo en borradores incompletos; obligatorio antes del envío. El formulario no inventa un tipo."
@@ -258,16 +258,22 @@ OVERRIDES[("ensayos_muestra", "observaciones")] = (
 )
 
 
+PURPOSE["fotos"]="Fotografías privadas de una solicitud o una operación de recepción."
+MEANINGS.update({"fecha_muestreo":"Fecha local de muestreo en Lima.", "hora_muestreo":"Hora local opcional, requiere fecha.",
+    "posicion":"Orden de declaración de la muestra.", "columnas_ensayos":"UUID de ensayos en el orden de columnas elegido, incluso sin marcas.",
+    "operacion":"UUID del registro de recepción. NULL para la declaración.", "alcance":"Muestras representadas por la foto.",
+    "formato":"Tipo MIME verificado de la imagen."})
+
 def inspect_schema():
     with engine().connect() as db:
         if (
             rows(db, "SELECT max(version) version FROM migraciones_esquema")[0][
                 "version"
             ]
-            != 10
+            != 12
         ):
             raise RuntimeError(
-                "El exportador requiere esquema 10 instalado en una base ficticia."
+                "El exportador requiere esquema 12 instalado en una base ficticia."
             )
         columns = rows(
             db,
@@ -290,7 +296,7 @@ def inspect_schema():
         )
     if {c["table_name"] for c in columns} != set(PURPOSE):
         raise RuntimeError(
-            "El exportador requiere exclusivamente las 14 tablas del esquema 10"
+            "El exportador requiere exclusivamente las 15 tablas del esquema 12"
         )
     return columns, foreign, primary
 
@@ -298,7 +304,7 @@ def inspect_schema():
 def export_erd(columns, foreign, primary):
     lines = [
         "---",
-        "title: Laboratorio Lara Consulting · PostgreSQL v10",
+        "title: Laboratorio Lara Consulting · PostgreSQL v11",
         "config:",
         "  theme: neutral",
         "---",
@@ -330,6 +336,7 @@ def export_erd(columns, foreign, primary):
                 "timestamp with time zone": "timestamptz",
                 "ARRAY": "text_array",
             }.get(col["data_type"], col["data_type"].replace(" ", "_"))
+            if name in ("columnas_ensayos","alcance"): dtype="uuid_array"
             relation = fk.get(key)
             tags = (["PK"] if key in pk else []) + (["FK"] if relation else [])
             lines.append(
@@ -400,6 +407,7 @@ def export_openapi():
         "requests/{rid}/assays": v.AssaysEdit,
         "requests/{rid}/assays/review": v.AssaysReview,
         "requests/{rid}/assays/resubmit": v.AssaysResubmit,
+        "requests/{rid}/assays/{tid}/withdraw": v.Version,
         "requests/{rid}/receptions": v.Reception,
         "requests/{rid}/tasks": v.TaskUpdate,
         "requests/{rid}/comments": v.Comment,
@@ -423,7 +431,7 @@ def export_openapi():
         "openapi": "3.1.0",
         "info": {
             "title": "Laboratorio Lara Consulting",
-            "version": "10.0.0",
+            "version": "12.0.0",
             "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. "
             "ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. "
             "En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. "
@@ -483,7 +491,8 @@ def export_openapi():
             "limit",
         ],
         "requests/{rid}/print/{kind}": ["sample_ids"],
-        "quotes": ["q", "page", "limit"],
+        "quotes": ["q", "customer", "contact", "created_from", "created_to", "page", "limit"],
+        "quotes/filter-options": ["kind", "q", "selected", "page", "limit"],
         "quotes/requests": ["q", "selected", "page", "limit"],
         "quotes/prepare": ["request_id"],
     }
@@ -555,6 +564,8 @@ def export_openapi():
                     },
                     "can_review": {"type": "boolean"},
                     "can_resubmit": {"type": "boolean"},
+                    "can_withdraw": {"type": "boolean"},
+                    "sample_borehole": {"type": "string"},
                     "requester_name": {"type": "string"},
                     "organization_name": {"type": "string"},
                     "assigned": {
@@ -1172,6 +1183,28 @@ def export_openapi():
             "type": ["string", "null"],
             "format": "date",
         }
+    quote_history = spec["paths"]["/quotes"]["get"]
+    quote_history["description"] = (
+        "Una fila por cotización, con la última revisión que cumple los filtros. "
+        "Generación se basa en el timestamp grabado, con días inclusivos de Lima."
+    )
+    options = spec["paths"]["/quotes/filter-options"]["get"]
+    options["description"] = "Nombres de Cliente y Atención de todas las revisiones emitidas. El id devuelto se usa en el filtro correspondiente."
+    for param in options["parameters"]:
+        if param["name"] == "kind":
+            param["required"] = True
+            param["schema"] = {"type": "string", "enum": ["customer", "contact"]}
+    photo_routes=spec["paths"]["/requests/{rid}/photos"]
+    photo_routes["get"]["responses"]["200"]["content"]={"application/json":{"schema":{"type":"array","items":{
+        "type":"object","properties":{"id":{"type":"string","format":"uuid"},"sample_id":{"type":["string","null"],"format":"uuid"},
+        "operacion":{"type":["string","null"],"format":"uuid"},"created_at":{"type":"string","format":"date-time"}}}}}}
+    upload = photo_routes["post"]
+    upload.setdefault("parameters", []).extend({"in":"query","name":key,"required":key=="id","schema":{"type":"string","format":"uuid"}}
+                                for key in ("id","sample","operation","replace"))
+    images={mime:{"schema":{"type":"string","format":"binary"}} for mime in ("image/jpeg","image/png","image/webp")}
+    upload["requestBody"]={"required":True,"description":"Una foto de hasta 10 MiB. operation identifica una recepción registrada por el usuario.","content":images}
+    upload["parameters"].append({"name":"change_mode","in":"query","schema":{"type":"boolean"},"description":"Reemplazar el modo de fotografías declaradas al subir una imagen válida."})
+    spec["paths"]["/requests/{rid}/photos/{fid}"]["get"]["responses"]["200"]["content"]=images
     (ROOT / "docs/openapi.json").write_text(
         json.dumps(spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )

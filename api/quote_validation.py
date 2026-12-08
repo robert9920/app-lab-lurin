@@ -43,6 +43,14 @@ class QuoteHeader(Model):
     prepared_by: str = Field(default="", max_length=200)
     approved_by: str = Field(default="Michel BARBE / Gerente del Laboratorio", max_length=200)
     issue_date: date
+    valid_until: date | None = None
+
+    @model_validator(mode="after")
+    def valid_offer_dates(self):
+        if self.valid_until and self.valid_until < self.issue_date:
+            raise ValueError("La vigencia debe ser igual o posterior a la emisión.")
+        return self
+
     sample_count: int | None = Field(default=None, ge=1, le=1000, strict=True)
     mass_per_sample: Decimal | None = Field(default=None, ge=0.1, le=100000, decimal_places=1)
     declared_days: int | None = Field(default=None, ge=1, le=100000, strict=True)

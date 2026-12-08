@@ -17,7 +17,7 @@ from services.quote_pdf import render
 ELIGIBLE = """r.estado_general='CREATED' AND r.estado_solicitud<>'DRAFT'
 AND EXISTS(SELECT 1 FROM muestras s JOIN ensayos_muestra a ON a.muestra_id=s.id
  WHERE s.solicitud_id=r.id AND a.estado_revision='APPROVED' AND a.estado_ensayo<>'CANCELLED')"""
-TASKS = """SELECT a.id,s.id sample_id,s.codigo_cliente sample_code,c.id catalog_id,c.codigo,c.nombre,
+TASKS = """SELECT a.id,s.id sample_id,s.codigo_cliente sample_code,s.calicata_sondaje sample_borehole,c.id catalog_id,c.codigo,c.nombre,
  c.metodo,c.precio,c.precio_piso,c.dias_maximos,c.masa_referencia_kg,c.codigo_servicio
  FROM muestras s JOIN ensayos_muestra a ON a.muestra_id=s.id
  JOIN catalogo_ensayos c ON c.id=a.ensayo_id
@@ -131,6 +131,7 @@ def initial(db, user, rid=None):
         "request_id": rid,
         "quote_id": None,
         "previous_revision": 0,
+        "validity_days": get_rules(db)["vigencia_dias"],
         "header": header,
         "lines": [],
         "approved_groups": [],
@@ -150,7 +151,7 @@ def initial(db, user, rid=None):
                 "tasks": [],
             },
         )
-        group["tasks"].append({k: task[k] for k in ("id", "sample_id", "sample_code")})
+        group["tasks"].append({k: task[k] for k in ("id", "sample_id", "sample_code", "sample_borehole")})
     header.update(
         customer=request["customer"],
         tax_id=request["ruc"] or "",
@@ -336,7 +337,8 @@ def calculate(db, data, rules=None, locking=False):
         "subtotal": subtotal,
         "tax": tax,
         "total": subtotal + tax,
-        "valid_until": header["issue_date"] + timedelta(days=rules["vigencia_dias"]),
+        "valid_until": header.get("valid_until")
+        or header["issue_date"] + timedelta(days=rules["vigencia_dias"]),
         "estimated_days": estimated,
         "selected_samples": len(selected_samples),
         "reference_mass_sum": sum(masses) if masses else None,

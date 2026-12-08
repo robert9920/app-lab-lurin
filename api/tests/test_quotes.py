@@ -105,11 +105,17 @@ def test_direct_calculation_and_issue(db, quoter):
     assert detail["latest"]["issuer_name"] == "Cotizador de prueba"
     assert detail["latest"]["exception_reason"] == "Autorización documentada"
     data.update(quote_id=issued["quote_id"], previous_revision=1)
+    data["header"]["valid_until"] = "2026-12-22"
     changed = get_json(post(quoter, "calculate_quote", data))
+    assert changed["valid_until"] == "2026-12-22"
     next_issue = issue_payload(data, changed)
     next_issue.update(exception_confirmed=True, exception_reason="Segunda revisión")
     second = get_json(post(quoter, "issue_quote", next_issue))
     assert second["code"] == issued["code"] and second["revision"] == 2
+    second_pdf = invoke(
+        "download_quote", route={"qid": issued["quote_id"], "did": second["id"]}, headers=quoter
+    )
+    assert "20 días calendario" in PdfReader(BytesIO(second_pdf.get_body())).pages[0].extract_text()
     assert (
         invoke(
             "download_quote", route={"qid": issued["quote_id"], "did": issued["id"]}, headers=quoter
@@ -159,6 +165,12 @@ def test_preload_and_revalidate_linked_assays(db, quoter):
         ).status_code
         == 404
     )
+    execute(db, "UPDATE ensayos_muestra SET estado_ensayo='PENDING' WHERE id=:id", id=first["task_ids"][0])
+    view = get_json(post(quoter, "calculate_quote", data))
+    issued = get_json(post(quoter, "issue_quote", issue_payload(data, view)))
+    contact = get_json(invoke("quote_filter_options", headers=quoter, params={"kind": "contact"}))["items"][0]
+    listed = get_json(invoke("quote_history", headers=quoter, params={"contact": contact["id"]}))["items"]
+    assert listed[0]["request_id"] == RID and listed[0]["document_id"] == issued["id"]
 
 
 def test_permissions_rules_changes_and_storage_retry(db, quoter, users, monkeypatch):
@@ -210,3 +222,74 @@ def test_shared_api_quota_includes_existing_routes(db, quoter):
         response = invoke(route, headers=quoter)
         assert response.status_code == 429
         assert 1 <= int(response.headers["Retry-After"]) <= 60
+
+
+def test_quote_history_filters_latest_matching_in_lima(db, quoter, users):
+    confirmed_rules(db)
+    data = payload(prepared(quoter))
+    data["header"].update(
+        customer="Cliente, Ejemplo",
+        contact="Ana Pérez",
+        issue_date="2026-12-04",
+        sample_count=1,
+        mass_per_sample="20",
+    )
+    assay = one(db, "SELECT id FROM catalogo_ensayos WHERE codigo='LC-002'")["id"]
+    data["lines"] = [{"source": "CATALOG", "catalog_id": str(assay), "quantity": 1}]
+    first = get_json(
+        post(quoter, "issue_quote", issue_payload(data, get_json(post(quoter, "calculate_quote", data))))
+    )
+    data.update(quote_id=first["quote_id"], previous_revision=1)
+    data["header"].update(contact="Luis Vera")
+    second = get_json(
+        post(quoter, "issue_quote", issue_payload(data, get_json(post(quoter, "calculate_quote", data))))
+    )
+
+    # Seed timestamps on the two sides of Lima midnight without changing production immutability.
+    execute(db, "ALTER TABLE revisiones_cotizacion DISABLE TRIGGER revisiones_cotizacion_inmutables")
+    for issued, instant in ((first, "2026-12-05 04:59:59+00"), (second, "2026-12-05 05:00:00+00")):
+        execute(
+            db,
+            "UPDATE revisiones_cotizacion SET creado_en=CAST(:at AS timestamptz) WHERE id=:id",
+            at=instant,
+            id=issued["id"],
+        )
+    execute(db, "ALTER TABLE revisiones_cotizacion ENABLE TRIGGER revisiones_cotizacion_inmutables")
+
+    def options(kind, q=""):
+        return get_json(invoke("quote_filter_options", headers=quoter, params={"kind": kind, "q": q}))
+
+    def listing(**params):
+        return get_json(invoke("quote_history", headers=quoter, params=params))["items"]
+
+    client = options("customer", "ejemplo")["items"][0]
+    ana = options("contact", "Pérez")["items"][0]
+    assert client["name"] == "Cliente, Ejemplo" and ana["name"] == "Ana Pérez"
+    assert options("customer")["total"] == 1
+    assert listing()[0]["document_id"] == second["id"]
+    assert (
+        listing(customer=client["id"], contact=ana["id"], created_from="2026-12-04", created_to="2026-12-04")[
+            0
+        ]["document_id"]
+        == first["id"]
+    )
+    assert listing(contact=ana["id"], created_from="2026-12-05") == []
+    assert listing(created_from="2026-12-05")[0]["document_id"] == second["id"]
+    assert (
+        invoke(
+            "quote_history", headers=quoter, params={"created_from": "2026-12-05", "created_to": "2026-12-04"}
+        ).status_code
+        == 400
+    )
+    assert (
+        invoke(
+            "quote_filter_options", headers=identity(db, users["cliente"]), params={"kind": "contact"}
+        ).status_code
+        == 403
+    )
+    assert (
+        invoke(
+            "download_quote", headers=quoter, route={"qid": first["quote_id"], "did": first["id"]}
+        ).status_code
+        == 200
+    )

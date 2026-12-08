@@ -344,6 +344,78 @@
     "is_identity": "NO"
   },
   {
+    "table_name": "fotos",
+    "column_name": "id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "fotos",
+    "column_name": "solicitud_id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "fotos",
+    "column_name": "muestra_id",
+    "data_type": "uuid",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "fotos",
+    "column_name": "operacion",
+    "data_type": "uuid",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "fotos",
+    "column_name": "alcance",
+    "data_type": "ARRAY",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "fotos",
+    "column_name": "clave_archivo",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "fotos",
+    "column_name": "formato",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "fotos",
+    "column_name": "autor_id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "fotos",
+    "column_name": "creado_en",
+    "data_type": "timestamp with time zone",
+    "is_nullable": "NO",
+    "column_default": "now()",
+    "is_identity": "NO"
+  },
+  {
     "table_name": "informes",
     "column_name": "id",
     "data_type": "uuid",
@@ -621,6 +693,30 @@
     "data_type": "text",
     "is_nullable": "YES",
     "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "muestras",
+    "column_name": "fecha_muestreo",
+    "data_type": "date",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "muestras",
+    "column_name": "hora_muestreo",
+    "data_type": "time without time zone",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "muestras",
+    "column_name": "posicion",
+    "data_type": "integer",
+    "is_nullable": "NO",
+    "column_default": "0",
     "is_identity": "NO"
   },
   {
@@ -1029,6 +1125,14 @@
     "data_type": "timestamp with time zone",
     "is_nullable": "NO",
     "column_default": "now()",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "columnas_ensayos",
+    "data_type": "ARRAY",
+    "is_nullable": "NO",
+    "column_default": "'{}'::uuid[]",
     "is_identity": "NO"
   },
   {

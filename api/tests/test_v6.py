@@ -44,14 +44,14 @@ def test_independent_decisions_rejection_reason_and_resubmission(db, users):
         rejected["review_status"] == "REJECTED"
         and rejected["review_reason"] == "Revisar el método solicitado"
     )
-    assert rejected["can_resubmit"] and rejected["allowed_actions"] == []
+    assert rejected["can_withdraw"] and rejected["can_resubmit"] and rejected["allowed_actions"] == []
     assert any("Revisar el método" in " ".join(e["description_lines"]) for e in r["activity"])
     with pytest.raises(AppError):
         w.edit_assays(
             db,
             users["cliente"],
             rid,
-            AssaysEdit(version=r["version"], samples=[{"sample_id": rejected["sample_id"], "assay_ids": []}]),
+            AssaysEdit(version=r["version"], samples=[{"sample_id": first["sample_id"], "assay_ids": []}]),
         )
     with pytest.raises(AppError):
         w.update_tasks(

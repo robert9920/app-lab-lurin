@@ -1,3 +1,4 @@
+import FilePicker from "./FilePicker";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { useState } from "react";
 import { api, messageOf } from "../services/api";
@@ -34,13 +35,14 @@ export default function ReportUpload({ request, onDone }) {
     <form onSubmit={submit} className="bulk-panel">
       <ErrorBox>{error}</ErrorBox>
       <Field label="Cargar informe PDF (máximo 20 MB)">
-        <input
-          type="file"
+        <FilePicker
           accept="application/pdf,.pdf"
-          required
-          onChange={(e) => setFile(e.target.files[0])}
+          file={file}
+          disabled={busy}
+          onSelect={setFile}
         />
       </Field>
+      {file && <small className="file-picker-name">{file.name}</small>}
       <Button variant="primary" busy={busy} disabled={!file}>
         Subir y compartir informe
       </Button>

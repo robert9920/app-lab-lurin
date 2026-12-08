@@ -172,7 +172,12 @@ def render_labels(data):
         fields = [
             ("Cliente", data["project"]["organization_name"]),
             ("Proyecto", data["project"]["code"]),
-            ("ID cliente", sample["client_code"]),
+            (
+                "ID cliente",
+                (sample["client_code"][:57] + "…")
+                if len(sample["client_code"] or "") > 58
+                else sample["client_code"],
+            ),
             ("Punto", sample["borehole"] or "—"),
             ("Prof.", f"{start} – {end} m"),
         ]

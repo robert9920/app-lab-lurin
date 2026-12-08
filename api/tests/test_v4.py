@@ -21,7 +21,7 @@ def declaration(**extra):
         "province": "Lima",
         "department": "Lima",
         "samples": [
-            {"client_code": "M-1", "material": "Relaves", "quantity": 2, "weight": 12.5},
+            {"client_code": "M-1", "material": "Relave", "quantity": 2, "weight": 12.5},
             {"client_code": "M-2", "material": "Suelo"},
         ],
         **extra,
@@ -235,5 +235,5 @@ def test_manage_migrate_recognizes_current_schema_without_reinstall(db):
         capture_output=True,
     )
     assert result.returncode == 0, "migrate debe aceptar el esquema actual sin reinstalar"
-    assert one(db, "SELECT max(version) version FROM migraciones_esquema")["version"] == 10
+    assert one(db, "SELECT max(version) version FROM migraciones_esquema")["version"] == 12
     assert one(db, "SELECT count(*) n FROM solicitudes")["n"] == before
