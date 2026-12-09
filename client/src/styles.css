@@ -2958,9 +2958,6 @@ dd {
 .quote-rules-form .quote-fields > .field {
   justify-content: space-between;
 }
-.quote-number-confirmation {
-  margin-top: 20px;
-}
 @media (max-width: 1050px) {
   .quote-rules-form .quote-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));

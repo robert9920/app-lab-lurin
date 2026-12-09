@@ -201,7 +201,7 @@ MEANINGS.update(
         "muestras_eliminacion": "Muestras por unidad de eliminación para sugerir cantidad de SER-004.",
         "prefijo": "Prefijo del número comercial.",
         "ultimo_correlativo": "Último número emitido con el prefijo seleccionado; se protege con bloqueo.",
-        "numeracion_confirmada": "Confirmación registrada del prefijo y correlativo de arranque.",
+        "numeracion_confirmada": "Sin uso: la emisión ya no exige confirmar la numeración. Se conserva por compatibilidad del esquema 13.",
         "version_tarifario": "Referencia editable a la versión comercial del tarifario.",
         "actualizado_por": "Usuario que guardó la configuración.",
         "correlativo": "Número consecutivo al emitir la primera revisión.",

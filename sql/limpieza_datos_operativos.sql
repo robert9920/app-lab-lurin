@@ -6,7 +6,7 @@
 --          revisiones, actividad completa (incluida la administrativa), borradores eliminados,
 --          sesiones, límites de intentos, últimas conexiones, el resto de usuarios y todas las empresas.
 -- Reinicia: la numeración de solicitudes (la próxima será SOL-00000001) y el último correlativo de
---           cotizaciones a 104 con numeracion_confirmada=false (Jefatura debe confirmarlo en Reglas).
+--           cotizaciones a 0 (la próxima será <prefijo>001).
 --
 -- Antes de ejecutar:
 --  1. Respaldar la base (pg_dump o copia de seguridad del servidor flexible).
@@ -54,7 +54,7 @@ DELETE FROM sesiones;
 DELETE FROM limites_intentos;
 DELETE FROM conexiones_usuarios;
 
-UPDATE reglas_cotizacion SET actualizado_por=NULL, ultimo_correlativo=104, numeracion_confirmada=false;
+UPDATE reglas_cotizacion SET actualizado_por=NULL, ultimo_correlativo=0;
 UPDATE usuarios SET empresa_id=NULL WHERE lower(correo)='admin@example.com';
 DELETE FROM usuarios WHERE lower(correo)<>'admin@example.com';
 DELETE FROM empresas;

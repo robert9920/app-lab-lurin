@@ -7120,10 +7120,6 @@
             "title": "Ultimo Correlativo",
             "type": "integer"
           },
-          "numeracion_confirmada": {
-            "title": "Numeracion Confirmada",
-            "type": "boolean"
-          },
           "version_tarifario": {
             "maxLength": 60,
             "minLength": 1,
@@ -7145,7 +7141,6 @@
           "muestras_eliminacion",
           "prefijo",
           "ultimo_correlativo",
-          "numeracion_confirmada",
           "version_tarifario"
         ],
         "title": "QuoteRules",

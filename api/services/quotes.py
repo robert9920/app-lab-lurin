@@ -67,11 +67,12 @@ def save_rules(db, user, data):
     historical = one(
         db, "SELECT max(correlativo) highest FROM cotizaciones WHERE prefijo=:prefix", prefix=data.prefijo
     )
+    # Only numbers already issued with the prefix block a lower value; the next code must stay unused.
     minimum = historical["highest"] or 0
-    if data.prefijo == previous["prefijo"]:
-        minimum = max(minimum, previous["ultimo_correlativo"])
     if data.ultimo_correlativo < minimum:
-        raise AppError(409, f"Para ese prefijo el último correlativo debe ser al menos {minimum}.")
+        raise AppError(
+            409, f"Con ese prefijo ya se emitió el correlativo {minimum}; indica ese número o uno mayor."
+        )
     values = data.model_dump(exclude={"version"})
     result = one(
         db,
@@ -358,7 +359,6 @@ def calculate(db, data, rules=None, locking=False):
         "missing": essentials,
         "quote_code": series["code"] if series else None,
         "revision": data.previous_revision + 1,
-        "numeration_confirmed": rules["numeracion_confirmada"],
     }
     view["calculation_token"] = hash_json(
         {
@@ -397,8 +397,6 @@ def issue(db, user, data):
         raise AppError(400, "Completa: " + ", ".join(view["missing"]) + ".")
     if view["needs_exception"] and (not data.exception_confirmed or not data.exception_reason):
         raise AppError(400, "Confirma la excepción de precio indicando el motivo.")
-    if not rules["numeracion_confirmada"]:
-        raise AppError(409, "Confirma el prefijo y el último correlativo en Reglas antes de emitir.")
     payment_accounts = banks(required=True)
     if series is None:
         seq = rules["ultimo_correlativo"] + 1

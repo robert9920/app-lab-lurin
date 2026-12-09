@@ -21,7 +21,6 @@ class QuoteRules(Version):
     muestras_eliminacion: int = Field(ge=1, le=1000, strict=True)
     prefijo: str = Field(pattern=r"^[A-Z0-9][A-Z0-9-]{0,22}-$")
     ultimo_correlativo: int = Field(ge=0, le=999999999, strict=True)
-    numeracion_confirmada: bool
     version_tarifario: str = Field(min_length=1, max_length=60)
 
 

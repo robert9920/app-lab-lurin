@@ -1,5 +1,17 @@
 # Verificación del esquema 13
 
+## Numeración de cotizaciones sin confirmación previa (esquema 13 sin cambios)
+
+- Se retiró la casilla «Jefatura confirmó el prefijo y el último número emitido» de Cotizaciones → Reglas. La emisión ya no la exige y el cálculo ya no devuelve `numeration_confirmed`. La columna `numeracion_confirmada` sigue en la tabla sin uso, para no cambiar el esquema. La API rechaza con 400 un guardado de reglas que todavía la envíe.
+- El último correlativo ya no tiene como mínimo el valor guardado anteriormente (104). Puede ser 0, y entonces la próxima cotización es `COT-26-001`. Solo se rechaza con 409 un valor menor que el mayor correlativo ya emitido con ese prefijo, para no repetir códigos.
+- Pasaron 122 pruebas de backend en `lab_lc_v13_unit_test`, incluida una nueva:
+  - guarda 0 sin confirmación y emite `COT-26-001`;
+  - rechaza volver a 0 después de emitir;
+  - admite 0 con otro prefijo.
+- También pasaron Ruff, Prettier, ESLint, las 26 pruebas de frontend y la compilación de Vite.
+- Ambos scripts de limpieza dejan el correlativo en 0; se ejecutaron de nuevo sobre copias ficticias.
+- Queda pendiente publicar api y client de forma coordinada y emitir una cotización de prueba en Azure.
+
 ## Ordenamiento, rendimiento y limpieza (esquema 13 sin cambios)
 
 Se usó un clúster PostgreSQL 17 temporal en 127.0.0.1:55432 con bases ficticias nuevas: `lab_lc_v13_unit_test`, `lab_lc_v13_cleanup_test` y `lab_lc_v13_ui_test`. No se usaron lab_lc ni lab_lc_v3.
@@ -17,7 +29,13 @@ Se usó un clúster PostgreSQL 17 temporal en 127.0.0.1:55432 con bases ficticia
   - Ordenamiento en Trabajo por muestra, Administración por nombre y muestras de la ficha.
   - En Reglas de cotización, «Reglas guardadas.» y el botón comparten el mismo centro vertical.
   - Revisados también Recepción, Historial, el editor de cotización y el modal de revisión de ensayos.
-- **Limpieza.** `sql/limpieza_datos_operativos.sql` se ejecutó sobre datos ficticios en las 17 tablas: actividad administrativa, informe, foto, cotización con revisión, sesiones, límites, conexiones y borrador retirado. Quedaron 58 ensayos, solo admin@example.com sin empresa, 0 empresas, el correlativo en 104 sin confirmar y la versión 13. Los cuatro triggers volvieron a quedar activos y la siguiente solicitud fue SOL-00000001. Sin el administrador, el script se detuvo antes de borrar.
+- **Limpieza.** `sql/limpieza_datos_operativos.sql` se ejecutó sobre datos ficticios en las 17 tablas: actividad administrativa, informe, foto, cotización con revisión, sesiones, límites, conexiones y borrador retirado. Quedaron 58 ensayos, solo admin@example.com sin empresa, 0 empresas, el correlativo en 0 y la versión 13. Los cuatro triggers volvieron a quedar activos y la siguiente solicitud fue SOL-00000001. Sin el administrador, el script se detuvo antes de borrar.
+- **Limpieza de solicitudes y cotizaciones.** `sql/limpieza_solicitudes.sql` se ejecutó sobre una copia ficticia con:
+  - 6 solicitudes, incluido un borrador, con informe y foto;
+  - una cotización generada desde una solicitud y una directa, cada una con su revisión;
+  - un borrador eliminado y actividad administrativa.
+
+  Quedaron 0 solicitudes, 0 cotizaciones y 0 revisiones. Se conservaron las mismas 2 empresas, los 5 usuarios con sus 3 sesiones, 58 ensayos y 4 eventos administrativos. El correlativo quedó en 0, los triggers quedaron activos y la siguiente solicitud fue SOL-00000001.
 - **Pendiente en Azure.** Fijar la concurrencia HTTP manual en 4 y el máximo de instancias, publicar api y client, y medir `Server-Timing` y la carga real. Vaciar el contenedor Blob tras la limpieza. Las pruebas locales no verifican Flex Consumption, la red privada ni el almacenamiento desplegado.
 
 ## Verificación previa del esquema 13

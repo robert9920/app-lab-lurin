@@ -440,7 +440,6 @@ function editableRules(data) {
       ]),
     ),
     version: data.version,
-    numeracion_confirmada: data.numeracion_confirmada,
   };
 }
 
@@ -451,13 +450,7 @@ function RulesForm({ data }) {
   const [error, setError] = useErrorNotice();
   function change(key, value) {
     setSaved(false);
-    setForm((f) => ({
-      ...f,
-      [key]: value,
-      ...(["prefijo", "ultimo_correlativo"].includes(key)
-        ? { numeracion_confirmada: false }
-        : {}),
-    }));
+    setForm((f) => ({ ...f, [key]: value }));
   }
   async function save(e) {
     e.preventDefault();
@@ -503,14 +496,6 @@ function RulesForm({ data }) {
           </Field>
         ))}
       </div>
-      <label className="check-label quote-number-confirmation">
-        <input
-          type="checkbox"
-          checked={form.numeracion_confirmada}
-          onChange={(e) => change("numeracion_confirmada", e.target.checked)}
-        />
-        Jefatura confirmó el prefijo y el último número emitido.
-      </label>
       <div className="form-actions">
         {saved && <span role="status">Reglas guardadas.</span>}
         <Button variant="primary" type="submit" busy={busy}>
@@ -1301,12 +1286,6 @@ function Editor({ prepared, catalog }) {
                     Falta completar {view.missing.join(", ")}.
                   </p>
                 )}
-                {!view.numeration_confirmed && (
-                  <p>
-                    Valida la numeración en{" "}
-                    <Link to={url + "/rules"}>Reglas</Link>.
-                  </p>
-                )}
                 {view.needs_exception && (
                   <div className="quote-exception">
                     <Field label="Motivo de la excepción de precio">
@@ -1348,7 +1327,6 @@ function Editor({ prepared, catalog }) {
                   !!busy ||
                   !view ||
                   view.missing.length > 0 ||
-                  !view.numeration_confirmed ||
                   (view.needs_exception && (!reason.trim() || !confirmed))
                 }
                 onClick={issue}

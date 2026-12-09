@@ -30,7 +30,7 @@ Guardar reinicia la Function App. Después, en las herramientas de red del naveg
 [sql/limpieza_datos_operativos.sql](../sql/limpieza_datos_operativos.sql):
 - **Conserva:** el catálogo de ensayos, la versión del esquema, las reglas de cotización y únicamente `admin@example.com`, con su contraseña y sin empresa.
 - **Borra:** todo lo demás, incluidas todas las empresas y el historial administrativo.
-- **Reinicia:** la numeración de solicitudes (la próxima será SOL-00000001) y el último correlativo de cotizaciones a 104 sin confirmar.
+- **Reinicia:** la numeración de solicitudes (la próxima será SOL-00000001) y el último correlativo de cotizaciones a 0, así que la próxima cotización será `COT-26-001`.
 
 No es una migración: no se ejecuta en instalaciones nuevas ni la ejecuta `manage.py migrate`.
 
@@ -53,9 +53,34 @@ No es una migración: no se ejecuta en instalaciones nuevas ni la ejecuta `manag
 6. Iniciar la Function App, entrar con `admin@example.com` y confirmar:
    - el catálogo (58 ensayos);
    - Administración con un solo usuario;
-   - en Cotizaciones → Reglas, el correlativo 104 pendiente de confirmar por Jefatura.
+   - en Cotizaciones → Reglas, el último correlativo en 0.
 
    Si la contraseña del administrador nunca se inicializó, usar `python manage.py password` desde api con la cadena del propietario.
+
+### Limpieza de solicitudes y cotizaciones (opcional, destructiva)
+
+[sql/limpieza_solicitudes.sql](../sql/limpieza_solicitudes.sql):
+- **Conserva:**
+  - empresas y usuarios, con sus contraseñas, roles y sesiones;
+  - el catálogo y la configuración de reglas de cotización;
+  - el historial administrativo.
+- **Borra:**
+  - todas las solicitudes, incluidos los borradores, con sus muestras, ensayos, informes, fotos, historial y comentarios;
+  - todas las cotizaciones, directas y generadas desde solicitudes, con sus revisiones;
+  - el registro de borradores eliminados.
+- **Reinicia:** la numeración de solicitudes (la próxima será SOL-00000001) y el último correlativo de cotizaciones a 0, así que la próxima cotización será `COT-26-001`.
+
+1. Respaldar PostgreSQL y **detener** la Function App.
+2. Verificar que el destino sea **lab_lc** en versión **13**.
+3. Ejecutar el script completo como **propietario**.
+   - Se ejecuta en una sola transacción.
+   - Antes del COMMIT comprueba que no queden solicitudes ni cotizaciones, y que empresas, usuarios, catálogo e historial administrativo sigan intactos.
+   - Ante cualquier error se revierte por completo.
+4. **Vaciar los archivos en Blob.** Ninguna fila conservada apunta a archivos, así que se vacía todo el contenedor `lab-informes`, igual que en la limpieza operativa: informes, `fotos/` y `cotizaciones/`. No tocar los contenedores del host de Functions.
+5. Iniciar la Function App y confirmar:
+   - Solicitudes, Recepción, Trabajo, Informes y Cotizaciones están vacíos.
+   - Los usuarios entran con su contraseña.
+   - En **Cotizaciones → Reglas** el último correlativo está en 0.
 
 ## Actualizar del esquema 12 al 13
 
@@ -65,7 +90,7 @@ No es una migración: no se ejecuta en instalaciones nuevas ni la ejecuta `manag
 
 ### Si «Emitir PDF» está deshabilitado
 
-En Cotizaciones → Reglas confirma el prefijo y el último correlativo. Marca «Jefatura confirmó el prefijo y el último número emitido» y guarda. Regresa a la cotización y pulsa Calcular después de completar los campos que falten. Si el cálculo exige una excepción de precio, confírmala e indica el motivo.
+En Cotizaciones → Reglas revisa el prefijo y el último correlativo y guarda si cambian. Regresa a la cotización y pulsa Calcular después de completar los campos que falten. Si el cálculo exige una excepción de precio, confírmala e indica el motivo.
 
 El backend lee la plantilla después de pulsar «Emitir PDF». Si devuelve «La plantilla PDF de cotización no está disponible», comprueba que la raíz desplegada desde api contenga data/quote-template.pdf y vuelve a publicar esa carpeta. El Word fuente se utiliza para generar el PDF sanitizado que ya va en api.
 

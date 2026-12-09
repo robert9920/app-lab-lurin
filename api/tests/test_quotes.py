@@ -6,6 +6,7 @@ import pytest
 from pypdf import PdfReader
 
 from database import execute, one
+from quote_validation import QuoteRules
 from services import storage
 from test_workflow import RID, identity, invoke
 
@@ -47,12 +48,7 @@ def issue_payload(data, view):
     return {**data, "calculation_token": view["calculation_token"], "idempotency_key": str(uuid4())}
 
 
-def confirmed_rules(db):
-    execute(db, "UPDATE reglas_cotizacion SET numeracion_confirmada=true WHERE id")
-
-
 def test_direct_calculation_and_issue(db, quoter):
-    confirmed_rules(db)
     base = prepared(quoter)
     assert base["header"]["customer"] == base["header"]["reference"] == ""
     data = payload(base)
@@ -129,7 +125,6 @@ def test_direct_calculation_and_issue(db, quoter):
 
 
 def test_preload_and_revalidate_linked_assays(db, quoter):
-    confirmed_rules(db)
     execute(db, "UPDATE usuarios SET cargo='Geotecnia' WHERE correo='cliente@example.com'")
     available = get_json(invoke("quote_requests", headers=quoter))
     assert [row["id"] for row in available["items"]] == [RID]
@@ -185,7 +180,6 @@ def test_permissions_rules_changes_and_storage_retry(db, quoter, users, monkeypa
             == 403
         )
     assert invoke("calculate_quote", "POST", {}, headers={"cookie": quoter["cookie"]}).status_code == 403
-    confirmed_rules(db)
     data = payload(prepared(quoter))
     row = one(db, "SELECT id FROM catalogo_ensayos WHERE codigo='LC-001'")
     data["lines"] = [{"source": "CATALOG", "catalog_id": str(row["id"]), "quantity": 1}]
@@ -207,6 +201,31 @@ def test_permissions_rules_changes_and_storage_retry(db, quoter, users, monkeypa
     assert issued["code"] == "COT-26-105"
 
 
+def test_numbering_starts_from_one_without_confirmation(db, quoter):
+    execute(db, "UPDATE reglas_cotizacion SET numeracion_confirmada=false WHERE id")
+    rules = get_json(invoke("quote_rules", headers=quoter))
+    data = {key: rules[key] for key in QuoteRules.model_fields} | {"ultimo_correlativo": 0}
+    saved = get_json(invoke("quote_rules", "PUT", data, headers=quoter))
+    assert saved["ultimo_correlativo"] == 0
+    legacy = {**data, "version": saved["version"], "numeracion_confirmada": True}
+    assert invoke("quote_rules", "PUT", legacy, headers=quoter).status_code == 400
+    quote = payload(prepared(quoter))
+    row = one(db, "SELECT id FROM catalogo_ensayos WHERE codigo='LC-001'")
+    quote["lines"] = [{"source": "CATALOG", "catalog_id": str(row["id"]), "quantity": 1}]
+    quote["header"].update(customer="Cliente ficticio", sample_count=1, mass_per_sample="1.2")
+    view = get_json(post(quoter, "calculate_quote", quote))
+    assert "numeration_confirmed" not in view
+    assert get_json(post(quoter, "issue_quote", issue_payload(quote, view)))["code"] == "COT-26-001"
+    current = get_json(invoke("quote_rules", headers=quoter))
+    assert current["ultimo_correlativo"] == 1
+    reused = {**data, "version": current["version"], "ultimo_correlativo": 0}
+    response = invoke("quote_rules", "PUT", reused, headers=quoter)
+    assert response.status_code == 409
+    assert "ya se emitió el correlativo 1" in response.get_body().decode()
+    other_prefix = get_json(invoke("quote_rules", "PUT", {**reused, "prefijo": "COT-27-"}, headers=quoter))
+    assert other_prefix["ultimo_correlativo"] == 0
+
+
 def test_shared_api_quota_includes_existing_routes(db, quoter):
     from database import limiter_engine
     from security import digest
@@ -225,7 +244,6 @@ def test_shared_api_quota_includes_existing_routes(db, quoter):
 
 
 def test_quote_history_filters_latest_matching_in_lima(db, quoter, users):
-    confirmed_rules(db)
     data = payload(prepared(quoter))
     data["header"].update(
         customer="Cliente, Ejemplo",

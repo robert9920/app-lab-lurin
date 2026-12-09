@@ -12,7 +12,7 @@ Aplicación de solicitudes, recepción, ensayos, informes y cotizaciones. React 
 
 **Rendimiento.** Ver [la guía de publicación](docs/deployment.md): la concurrencia HTTP de Flex se fija manualmente en 4; el proxy reutiliza conexiones y comprime; la sesión escribe el último acceso como máximo una vez por minuto.
 
-**Limpieza.** [sql/limpieza_datos_operativos.sql](sql/limpieza_datos_operativos.sql) deja solo el catálogo, las reglas de cotización y `admin@example.com`. Es destructiva y se ejecuta solo con respaldo, Functions detenida y como propietario. Los archivos se vacían aparte en Blob.
+**Limpieza.** [sql/limpieza_datos_operativos.sql](sql/limpieza_datos_operativos.sql) deja solo el catálogo, las reglas de cotización y `admin@example.com`. Es destructiva y se ejecuta solo con respaldo, Functions detenida y como propietario. Los archivos se vacían aparte en Blob. [sql/limpieza_solicitudes.sql](sql/limpieza_solicitudes.sql) borra todas las solicitudes y cotizaciones con lo que depende de ellas. Conserva empresas, usuarios, catálogo, reglas e historial administrativo. Reinicia la numeración en SOL-00000001 y el correlativo de cotizaciones en 0 (la próxima será COT-26-001). La limpieza operativa también deja el correlativo en 0.
 
 ## Borradores y última conexión · esquema 13
 
@@ -45,7 +45,7 @@ El acceso sigue usando contraseña Argon2id, sesiones opacas y CSRF. El administ
 ## Cotizaciones
 
 1. En Administración, concede **Cotizador** (`QUOTER`) a quienes usarán el módulo. ADMIN y MANAGER no tienen acceso comercial por sí solos. Configura el cargo de cada usuario y el RUC en la empresa si quieres precargar estos datos.
-2. En **Cotizaciones → Reglas**, valida con jefatura el prefijo y último correlativo y marca la confirmación antes de emitir. Los valores iniciales propuestos son `COT-26-` y `104`. Las reglas son compartidas y quedan auditadas. El último número se verifica contra los correlativos ya usados.
+2. En **Cotizaciones → Reglas**, revisa el prefijo y el último correlativo. La emisión no requiere ninguna confirmación previa. Los valores iniciales son `COT-26-` y `104`; con `0`, la próxima cotización será `COT-26-001`. Las reglas son compartidas y quedan auditadas. El último correlativo puede bajar, pero no por debajo del mayor número ya emitido con ese prefijo, para no repetir códigos.
 3. En **Nueva cotización**, selecciona una solicitud abierta con ensayos aprobados o inicia una directa. Para una vinculada, selecciona los ensayos por muestra y añade servicios si corresponde. Las directas permiten partidas del tarifario y tercerización EXT con costo de proveedor, método y descripción. El costo, margen, precio piso y motivo interno no aparecen en el PDF.
 4. Completa cliente, fecha, muestras, masa mínima y plazo. **Calcular** muestra el resultado en USD con IGV, vigencia, masas de referencia y sugerencias de preparación/eliminación. El plazo máximo de las partidas más los días por muestra adicional se redondea hacia arriba. Puedes ajustar el plazo declarado. Las excepciones de descuento o precio piso requieren confirmación y motivo.
 5. **Emitir PDF** guarda la revisión y abre el historial compartido. Descarga el documento para enviarlo por el canal habitual. Las revisiones mantienen el número de la serie y guardan todos los valores de emisión y su PDF privado. Cambiar precios o reglas solo afecta futuras emisiones. El módulo es independiente de aprobación técnica, recepción, ejecución y cierre.
@@ -429,10 +429,10 @@ Escala central: --text-brand = 11px; --text-tiny = 12px; --text-small = 13px; --
 | `.select-popover p` | General | `--text-small` | 13px | [2458](client/src/styles.css#L2458) |
 | `.work-hint` | General | `--text-small` | 13px | [2573](client/src/styles.css#L2573) |
 | `.numeric-buttons button` | General | `--text-control` | 14px | [2649](client/src/styles.css#L2649) |
-| `.economic-stats .stat-card strong` | General | `--text-title` | 32px | [3042](client/src/styles.css#L3042) |
-| `.income-months strong` | General | `--text-small` | 13px | [3054](client/src/styles.css#L3054) |
-| `.photo-sample dt` | General | `--text-small` | 13px | [3175](client/src/styles.css#L3175) |
-| `.sample-toolbar` | General | `--text-control` | 14px | [3250](client/src/styles.css#L3250) |
+| `.economic-stats .stat-card strong` | General | `--text-title` | 32px | [3039](client/src/styles.css#L3039) |
+| `.income-months strong` | General | `--text-small` | 13px | [3051](client/src/styles.css#L3051) |
+| `.photo-sample dt` | General | `--text-small` | 13px | [3172](client/src/styles.css#L3172) |
+| `.sample-toolbar` | General | `--text-control` | 14px | [3247](client/src/styles.css#L3247) |
 
 Regenerar este inventario después de cambiar CSS: `node scripts/export_typography.mjs` (requiere las dependencias instaladas de client). Las fuentes del PDF son independientes: `api/services/documents.py`, función `render_labels`; no se cambian con el CSS web.
 <!-- TYPOGRAPHY:END -->
@@ -646,7 +646,7 @@ Configuración comercial y último correlativo de las cotizaciones.
 | `muestras_eliminacion` | `integer` | Sí | `2` | — | Muestras por unidad de eliminación para sugerir cantidad de SER-004. |
 | `prefijo` | `text` | Sí | `'COT-26-'::text` | — | Prefijo del número comercial. |
 | `ultimo_correlativo` | `bigint` | Sí | `104` | — | Último número emitido con el prefijo seleccionado; se protege con bloqueo. |
-| `numeracion_confirmada` | `boolean` | Sí | `false` | — | Confirmación registrada del prefijo y correlativo de arranque. |
+| `numeracion_confirmada` | `boolean` | Sí | `false` | — | Sin uso: la emisión ya no exige confirmar la numeración. Se conserva por compatibilidad del esquema 13. |
 | `version_tarifario` | `text` | Sí | `'25/06/2026'::text` | — | Referencia editable a la versión comercial del tarifario. |
 | `actualizado_por` | `uuid` | No | `NULL` | usuarios.id | Usuario que guardó la configuración. |
 | `actualizado_en` | `timestamptz` | Sí | `now()` | — | Instante del último cambio de la solicitud o cualquiera de sus elementos. |
