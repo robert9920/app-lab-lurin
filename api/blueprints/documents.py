@@ -11,10 +11,16 @@ from security import laboratory_access, rate_limit, request_access, require_role
 from services import documents as d
 from services import storage
 from services.common import audit, touch
-from services.filters import request_filters
+from services.filters import request_filters, sort_order
 from services.workflow import detail, require_approved
 
 bp = func.Blueprint()
+REPORT_SORTS = {
+    "name": "lower(d.nombre)",
+    "request": "r.codigo",
+    "requester": "lower(author.nombre)",
+    "uploaded": "d.creado_en",
+}
 
 
 def pdf_response(content, name, inline=False):
@@ -96,7 +102,7 @@ def reports(db, req):
         "FROM informes d JOIN solicitudes r ON r.id=d.solicitud_id JOIN usuarios u ON u.id=d.subido_por JOIN usuarios author ON author.id=r.creado_por JOIN empresas org ON org.id=r.empresa_id",
         where,
         params,
-        "d.creado_en DESC,d.id",
+        sort_order(req, REPORT_SORTS, "d.creado_en DESC,d.id"),
     )
 
 

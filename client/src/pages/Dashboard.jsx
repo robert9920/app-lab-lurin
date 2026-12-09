@@ -24,10 +24,12 @@ import {
   ErrorBox,
   Button,
   Field,
+  SortHeader,
   fmtDate,
   labels,
 } from "../components/ui";
 import { detailUrl } from "../services/navigation";
+import { useUrlSort } from "../hooks/useSort";
 
 export function Pager({ data, params, setParams }) {
   return (
@@ -71,6 +73,7 @@ export function RequestList({ mode = "requests" }) {
     [projects, setProjects] = useState([]),
     [loading, setLoading] = useState(true);
   const [filterEpoch, setFilterEpoch] = useState(0);
+  const [sort, setSort] = useUrlSort();
   const reception = mode === "reception";
   const queryParams = new URLSearchParams(params);
   if (reception && queryParams.has("status")) {
@@ -238,24 +241,53 @@ export function RequestList({ mode = "requests" }) {
               <table>
                 <thead>
                   <tr>
-                    <th>Solicitud / proyecto</th>
-                    {staff && <th>Solicitante / Empresa</th>}
+                    <SortHeader column="code" sort={sort} onSort={setSort}>
+                      Solicitud / proyecto
+                    </SortHeader>
+                    {staff && (
+                      <SortHeader
+                        column="requester"
+                        sort={sort}
+                        onSort={setSort}
+                      >
+                        Solicitante / Empresa
+                      </SortHeader>
+                    )}
                     <th
                       className={reception ? undefined : "assay-status-column"}
                     >
                       {reception ? "Estado Recepción" : "Estado Ensayo"}
                     </th>
-                    {!reception && <th>Estado Solicitud</th>}
                     {!reception && (
-                      <th className="comments-column">
-                        Indicaciones generales
-                      </th>
+                      <SortHeader column="state" sort={sort} onSort={setSort}>
+                        Estado Solicitud
+                      </SortHeader>
                     )}
-                    <th>
+                    {!reception && (
+                      <SortHeader
+                        column="notes"
+                        sort={sort}
+                        onSort={setSort}
+                        className="comments-column"
+                      >
+                        Indicaciones generales
+                      </SortHeader>
+                    )}
+                    <SortHeader
+                      column={reception ? "pending" : "progress"}
+                      sort={sort}
+                      onSort={setSort}
+                    >
                       {reception ? "Muestras por atender" : "Avance de ensayos"}
-                    </th>
-                    {!reception && <th>Fecha de creación</th>}
-                    <th>Fecha objetivo</th>
+                    </SortHeader>
+                    {!reception && (
+                      <SortHeader column="created" sort={sort} onSort={setSort}>
+                        Fecha de creación
+                      </SortHeader>
+                    )}
+                    <SortHeader column="target" sort={sort} onSort={setSort}>
+                      Fecha objetivo
+                    </SortHeader>
                     <th className="action-column" aria-label="Acciones" />
                   </tr>
                 </thead>

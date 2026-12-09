@@ -86,7 +86,7 @@ function clearReads() {
   pendingReads.clear();
 }
 const cacheable =
-  /^\/(requests|projects|catalog|technicians|work|reports|filter-options)(\?|$)/;
+  /^\/(requests|projects|catalog|technicians|work|reports|filter-options|quotes)(\?|$)/;
 const get = api.get.bind(api);
 function readKey(path, config) {
   return path + "|" + JSON.stringify(config?.params || {});

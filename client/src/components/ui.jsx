@@ -1,6 +1,14 @@
 import { assayStatuses, countLabel } from "../services/statuses";
 import { useNetworkBusy } from "../services/api";
-import { X, LoaderCircle, Inbox, ArrowUpRight } from "lucide-react";
+import {
+  X,
+  LoaderCircle,
+  Inbox,
+  ArrowUpRight,
+  ChevronUp,
+  ChevronDown,
+  ChevronsUpDown,
+} from "lucide-react";
 import { cloneElement, isValidElement, useId } from "react";
 export const labels = {
   CREATED: "Creado",
@@ -58,6 +66,32 @@ export function Field({ label, children, hint }) {
       {isValidElement(children) ? cloneElement(children, { id }) : children}
       {hint && <small>{hint}</small>}
     </div>
+  );
+}
+// Column header that toggles the table order; sort = { key, dir }.
+export function SortHeader({ column, sort, onSort, className, children }) {
+  const active = sort.key === column;
+  const Icon = active
+    ? sort.dir === "desc"
+      ? ChevronDown
+      : ChevronUp
+    : ChevronsUpDown;
+  return (
+    <th
+      className={className}
+      aria-sort={
+        active ? (sort.dir === "desc" ? "descending" : "ascending") : undefined
+      }
+    >
+      <button
+        type="button"
+        className={`sort-button ${active ? "active" : ""}`}
+        onClick={() => onSort(column)}
+      >
+        <span>{children}</span>
+        <Icon size={14} aria-hidden="true" />
+      </button>
+    </th>
   );
 }
 export function Empty({ children = "Todavía no hay registros." }) {

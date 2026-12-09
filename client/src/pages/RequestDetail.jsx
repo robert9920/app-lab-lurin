@@ -20,13 +20,29 @@ import {
   Field,
   ErrorBox,
   Empty,
+  SortHeader,
   fmtDate,
 } from "../components/ui";
+import { useLocalSort } from "../hooks/useSort";
+import { rankIn, sortRows } from "../services/sorting";
 import WorkOrderForm from "../components/WorkOrderForm";
 import AssaysReview from "../components/AssaysReview";
 import ReceptionForm from "../components/ReceptionForm";
 import WorkPanel from "../components/WorkPanel";
 import ReportUpload from "../components/ReportUpload";
+const conditionRank = rankIn([
+  "NOT_RECEIVED",
+  "OK",
+  "OBSERVED",
+  "DAMAGED",
+  "INSUFFICIENT",
+]);
+const sampleAssays = (request, sample) =>
+  request.tasks
+    .filter((t) => t.sample_id === sample.id)
+    .map((t) => t.assay_name || t.name)
+    .join(", ");
+
 export default function RequestDetail() {
   const navigate = useNavigate();
   const { id } = useParams(),
@@ -41,6 +57,7 @@ export default function RequestDetail() {
     [labelIds, setLabelIds] = useState([]);
   const [reviewOpen, setReviewOpen] = useState(false),
     [loading, setLoading] = useState(true);
+  const [sampleSort, setSampleSort] = useLocalSort();
   const staff = user.roles.some((x) => ["TECH", "MANAGER"].includes(x)),
     manager = user.roles.includes("MANAGER"),
     canWrite = staff || user.roles.includes("CLIENT"),
@@ -219,11 +236,23 @@ export default function RequestDetail() {
                   <table>
                     <thead>
                       <tr>
-                        <th>Muestra</th>
-                        <th>Material / cantidad</th>
-                        <th>Ensayos solicitados</th>
-                        <th>Recepción</th>
-                        <th className="comments-column">Comentarios</th>
+                        {[
+                          ["sample", "Muestra"],
+                          ["material", "Material / cantidad"],
+                          ["assays", "Ensayos solicitados"],
+                          ["condition", "Recepción"],
+                          ["notes", "Comentarios", "comments-column"],
+                        ].map(([key, label, className]) => (
+                          <SortHeader
+                            key={key}
+                            column={key}
+                            className={className}
+                            sort={sampleSort}
+                            onSort={setSampleSort}
+                          >
+                            {label}
+                          </SortHeader>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
@@ -234,7 +263,16 @@ export default function RequestDetail() {
                           </td>
                         </tr>
                       )}
-                      {r.samples.map((s) => (
+                      {sortRows(r.samples, sampleSort, {
+                        sample: { value: (s) => s.client_code },
+                        material: { value: (s) => s.material },
+                        assays: { value: (s) => sampleAssays(r, s) },
+                        condition: {
+                          value: (s) => conditionRank(s.condition),
+                          type: "number",
+                        },
+                        notes: { value: (s) => s.notes },
+                      }).map((s) => (
                         <tr key={s.id}>
                           <td>
                             <b>{s.client_code || "Muestra sin definir"}</b>
@@ -273,10 +311,7 @@ export default function RequestDetail() {
                             </small>
                           </td>
                           <td>
-                            {r.tasks
-                              .filter((t) => t.sample_id === s.id)
-                              .map((t) => t.assay_name || t.name)
-                              .join(", ") || "Pendientes de definir"}
+                            {sampleAssays(r, s) || "Pendientes de definir"}
                           </td>
                           <td>
                             <Badge state={s.condition} />
@@ -543,7 +578,7 @@ export default function RequestDetail() {
               <>
                 <h2>Historial y comentarios</h2>
                 {canWrite && r.request_status === "CREATED" && (
-                  <form onSubmit={addComment}>
+                  <form className="comment-form" onSubmit={addComment}>
                     <Field label="Comentario">
                       <textarea
                         required
@@ -564,9 +599,11 @@ export default function RequestDetail() {
                           Solo laboratorio
                         </label>
                       )}
-                    <Button busy={busy} variant="primary">
-                      Añadir comentario
-                    </Button>
+                    <div className="form-actions">
+                      <Button busy={busy} variant="primary">
+                        Añadir comentario
+                      </Button>
+                    </div>
                   </form>
                 )}
                 {r.activity.map((a) => (

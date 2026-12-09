@@ -20,6 +20,16 @@ from database import engine, rows  # noqa: E402
 from function_app import app  # noqa: E402
 from quote_validation import QuoteInput, QuoteIssue, QuoteRules  # noqa: E402
 from schema_names import FIELD_NAMES, TABLE_NAMES  # noqa: E402
+from blueprints.documents import REPORT_SORTS  # noqa: E402
+from blueprints.laboratory import REQUEST_SORTS, WORK_SORTS  # noqa: E402
+from blueprints.quotes import QUOTE_SORTS  # noqa: E402
+
+SORTS = {
+    "requests": REQUEST_SORTS,
+    "work": WORK_SORTS,
+    "reports": REPORT_SORTS,
+    "quotes": QUOTE_SORTS,
+}
 
 PURPOSE = {
     "organizations": "Empresas propietarias de los proyectos.",
@@ -473,6 +483,8 @@ def export_openapi():
             "created_from",
             "created_to",
             "pending_assays",
+            "sort",
+            "dir",
             "page",
             "limit",
         ],
@@ -489,6 +501,8 @@ def export_openapi():
             "request_status",
             "assay_status",
             "metric",
+            "sort",
+            "dir",
             "page",
             "limit",
         ],
@@ -498,11 +512,23 @@ def export_openapi():
             "request",
             "requester",
             "organization",
+            "sort",
+            "dir",
             "page",
             "limit",
         ],
         "requests/{rid}/print/{kind}": ["sample_ids"],
-        "quotes": ["q", "customer", "contact", "created_from", "created_to", "page", "limit"],
+        "quotes": [
+            "q",
+            "customer",
+            "contact",
+            "created_from",
+            "created_to",
+            "sort",
+            "dir",
+            "page",
+            "limit",
+        ],
         "quotes/filter-options": ["kind", "q", "selected", "page", "limit"],
         "quotes/requests": ["q", "selected", "page", "limit"],
         "quotes/prepare": ["request_id"],
@@ -866,6 +892,18 @@ def export_openapi():
                         op["parameters"][-1]["description"] = (
                             "Coincidencia parcial sin distinguir mayúsculas únicamente en código de solicitud. "
                             "No busca proyecto ni nombre de archivo; project es un filtro independiente combinado con AND."
+                        )
+                    if name == "sort":
+                        schema["enum"] = list(SORTS[route])
+                        op["parameters"][-1]["description"] = (
+                            "Columna de orden de una lista permitida en el servidor; otro valor devuelve 400. "
+                            "Sin sort se conserva el orden predeterminado, que también desempata. Vacíos al final."
+                        )
+                    if name == "dir":
+                        schema["enum"] = ["asc", "desc"]
+                        schema["default"] = "asc"
+                        op["parameters"][-1]["description"] = (
+                            "Sentido del orden indicado en sort: asc (menor a mayor, A–Z) o desc."
                         )
                     if name == "sample_ids":
                         op["parameters"][-1]["description"] = (

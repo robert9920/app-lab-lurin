@@ -21,6 +21,17 @@ AWAITING_REVIEW = (
 )
 
 
+def sort_order(req, columns, default):
+    """Column sort from a server-side allow list; the default order stays as a stable tie-breaker."""
+    key = req.params.get("sort", "")
+    if not key:
+        return default
+    direction = req.params.get("dir", "asc")
+    if key not in columns or direction not in ("asc", "desc"):
+        raise AppError(400, "Orden inválido.")
+    return columns[key] + (" DESC" if direction == "desc" else " ASC") + " NULLS LAST," + default
+
+
 def state_filter(req, key, column, allowed, where, params):
     raw = req.params.get(key, "")
     if not raw:

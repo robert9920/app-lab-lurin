@@ -16,6 +16,7 @@ import {
 } from "../components/ui";
 import WorkPanel from "../components/WorkPanel";
 import { Pager } from "./Dashboard";
+import { useUrlSort } from "../hooks/useSort";
 export default function WorkPage() {
   const { user } = useAuth(),
     [params, setParams] = useSearchParams();
@@ -29,6 +30,7 @@ export default function WorkPage() {
     [revision, setRevision] = useState(0),
     [loading, setLoading] = useState(true);
   const [filterEpoch, setFilterEpoch] = useState(0);
+  const [sort, setSort] = useUrlSort();
   const showTechnicians = user.roles.some((r) =>
     ["ADMIN", "MANAGER"].includes(r),
   );
@@ -168,6 +170,8 @@ export default function WorkPage() {
                 user={user}
                 onDone={() => setRevision((v) => v + 1)}
                 bulk
+                sort={sort}
+                onSort={setSort}
               />
               <Pager data={data} params={params} setParams={setParams} />
             </>

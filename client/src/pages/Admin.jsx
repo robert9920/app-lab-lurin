@@ -6,6 +6,8 @@ import { useSearchParams } from "react-router-dom";
 import SearchSelect from "../components/SearchSelect";
 import { filterAdminRows } from "../services/admin";
 import { formatMoney } from "../services/assaySelection";
+import { sortRows } from "../services/sorting";
+import { useUrlSort } from "../hooks/useSort";
 import {
   PageHead,
   Loading,
@@ -14,6 +16,7 @@ import {
   Modal,
   ErrorBox,
   Badge,
+  SortHeader,
   labels,
 } from "../components/ui";
 const connectionDate = new Intl.DateTimeFormat("es-PE", {
@@ -23,12 +26,31 @@ const connectionDate = new Intl.DateTimeFormat("es-PE", {
   timeZone: "America/Lima",
 });
 
+const adminColumns = {
+  name: { value: (x) => x.name },
+  detail: { value: (x) => x.email || x.method || x.tax_id },
+  kind: {
+    value: (x) =>
+      x.roles
+        ? x.roles.map((r) => labels[r]).join(" · ")
+        : x.category || (x.is_internal ? "Empresa interna" : "Empresa externa"),
+  },
+  price: { value: (x) => x.price, type: "number" },
+  min_days: { value: (x) => x.min_days, type: "number" },
+  max_days: { value: (x) => x.max_days, type: "number" },
+  mass: { value: (x) => x.reference_mass_kg, type: "number" },
+  floor: { value: (x) => x.floor_price, type: "number" },
+  connection: { value: (x) => x.last_connected_at, type: "date" },
+  active: { value: (x) => (x.active ? "Habilitado" : "Deshabilitado") },
+};
+
 export default function Admin() {
   const [params, setParams] = useSearchParams();
   const tab = ["users", "organizations", "catalog"].includes(params.get("tab"))
     ? params.get("tab")
     : "users";
   const [filterEpoch, setFilterEpoch] = useState(0);
+  const [sort, setSort] = useUrlSort();
   const [data, setData] = useState(null),
     [modal, setModal] = useState(""),
     [form, setForm] = useState({}),
@@ -173,7 +195,11 @@ export default function Admin() {
         )}
       </>
     );
-  const filtered = filterAdminRows(data[tab], Object.fromEntries(params), tab);
+  const filtered = sortRows(
+    filterAdminRows(data[tab], Object.fromEntries(params), tab),
+    sort,
+    adminColumns,
+  );
   function filter(key, value) {
     const next = new URLSearchParams(params);
     value ? next.set(key, value) : next.delete(key);
@@ -290,38 +316,53 @@ export default function Admin() {
             >
               <thead>
                 <tr>
-                  <th>Nombre</th>
-                  <th>
+                  <SortHeader column="name" sort={sort} onSort={setSort}>
+                    Nombre
+                  </SortHeader>
+                  <SortHeader column="detail" sort={sort} onSort={setSort}>
                     {tab === "users"
                       ? "Correo / teléfono / empresa"
                       : tab === "catalog"
                         ? "Método"
                         : "Identificación tributaria"}
-                  </th>
-                  <th>
+                  </SortHeader>
+                  <SortHeader column="kind" sort={sort} onSort={setSort}>
                     {tab === "users"
                       ? "Permisos"
                       : tab === "organizations"
                         ? "Tipo Empresa"
                         : "Categoría"}
-                  </th>
-                  {tab === "catalog" && (
-                    <>
-                      <th className="catalog-number">Precio (USD)</th>
-                      <th className="catalog-number">
-                        Plazo mínimo (días hábiles)
-                      </th>
-                      <th className="catalog-number">
-                        Plazo máximo (días hábiles)
-                      </th>
-                      <th className="catalog-number">
-                        Masa de referencia (kg)
-                      </th>
-                      <th className="catalog-number">Precio piso (USD)</th>
-                    </>
+                  </SortHeader>
+                  {tab === "catalog" &&
+                    [
+                      ["price", "Precio (USD)"],
+                      ["min_days", "Plazo mínimo (días hábiles)"],
+                      ["max_days", "Plazo máximo (días hábiles)"],
+                      ["mass", "Masa de referencia (kg)"],
+                      ["floor", "Precio piso (USD)"],
+                    ].map(([key, label]) => (
+                      <SortHeader
+                        key={key}
+                        column={key}
+                        className="catalog-number"
+                        sort={sort}
+                        onSort={setSort}
+                      >
+                        {label}
+                      </SortHeader>
+                    ))}
+                  {tab === "users" && (
+                    <SortHeader
+                      column="connection"
+                      sort={sort}
+                      onSort={setSort}
+                    >
+                      Última conexión
+                    </SortHeader>
                   )}
-                  {tab === "users" && <th>Última conexión</th>}
-                  <th>Estado</th>
+                  <SortHeader column="active" sort={sort} onSort={setSort}>
+                    Estado
+                  </SortHeader>
                   <th />
                 </tr>
               </thead>

@@ -14,9 +14,11 @@ import {
   ErrorBox,
   Button,
   Empty,
+  SortHeader,
   fmtDate,
 } from "../components/ui";
 import { Pager } from "./Dashboard";
+import { useUrlSort } from "../hooks/useSort";
 import { detailUrl } from "../services/navigation";
 export default function ReportsPage() {
   const { user } = useAuth(),
@@ -30,6 +32,7 @@ export default function ReportsPage() {
   );
   const [loading, setLoading] = useState(true);
   const [filterEpoch, setFilterEpoch] = useState(0);
+  const [sort, setSort] = useUrlSort();
   const query = params.toString();
   useEffect(() => {
     if (!readers && !user.is_internal) return;
@@ -130,10 +133,24 @@ export default function ReportsPage() {
               <table>
                 <thead>
                   <tr>
-                    <th>Informe / versión</th>
-                    <th>Solicitud / proyecto</th>
-                    {readers && <th>Solicitante / Empresa</th>}
-                    <th>Fecha de carga</th>
+                    <SortHeader column="name" sort={sort} onSort={setSort}>
+                      Informe / versión
+                    </SortHeader>
+                    <SortHeader column="request" sort={sort} onSort={setSort}>
+                      Solicitud / proyecto
+                    </SortHeader>
+                    {readers && (
+                      <SortHeader
+                        column="requester"
+                        sort={sort}
+                        onSort={setSort}
+                      >
+                        Solicitante / Empresa
+                      </SortHeader>
+                    )}
+                    <SortHeader column="uploaded" sort={sort} onSort={setSort}>
+                      Fecha de carga
+                    </SortHeader>
                     <th className="action-column" aria-label="Acciones" />
                   </tr>
                 </thead>

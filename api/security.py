@@ -125,7 +125,9 @@ def session(db, req, *, track_activity=True):
         if not hmac.compare_digest(req.headers.get("x-csrf-token", ""), csrf_for(token)):
             raise AppError(403, "Protección CSRF: recarga la página.")
     rate_limit(f"api:{user['id']}", maximum=120, minutes=1)
-    execute(db, "UPDATE sesiones SET ultimo_acceso=now() WHERE hash_token=:hash", hash=digest(token))
+    # Idle expiry needs minute precision only: skip the row write while the last mark is recent.
+    if (now - user["last_seen"]).total_seconds() >= 60:
+        execute(db, "UPDATE sesiones SET ultimo_acceso=now() WHERE hash_token=:hash", hash=digest(token))
     if track_activity:
         connected_user.set(user["id"])
     return user
@@ -160,8 +162,9 @@ def request_access(db, user, rid, version=None, allow_closed=False):
 
 
 def rate_limit(key, maximum=10, minutes=15):
-    # Transacción separada: un intento fallido también consume el límite.
-    with limiter_engine().begin() as conn:
+    # Conexión separada en autocommit: un intento fallido también consume el límite y el
+    # upsert atómico de una sola sentencia evita las idas y vueltas de BEGIN/COMMIT.
+    with limiter_engine().connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         hit = one(
             conn,
             """INSERT INTO limites_intentos(clave_limite) VALUES(:key)

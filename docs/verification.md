@@ -1,5 +1,27 @@
 # Verificación del esquema 13
 
+## Ordenamiento, rendimiento y limpieza (esquema 13 sin cambios)
+
+Se usó un clúster PostgreSQL 17 temporal en 127.0.0.1:55432 con bases ficticias nuevas: `lab_lc_v13_unit_test`, `lab_lc_v13_cleanup_test` y `lab_lc_v13_ui_test`. No se usaron lab_lc ni lab_lc_v3.
+
+- **Backend.** Pasaron 121 pruebas, entre ellas 10 nuevas en `tests/test_sorting.py`. Comprueban:
+  - cada clave `sort`/`dir` de `/requests`, `/work`, `/reports` y `/quotes`, con el mismo conjunto de filas y el mismo total que sin orden, para MANAGER, CLIENT y TECH;
+  - el orden ascendente y descendente, y páginas ordenadas sin solapamiento;
+  - el error 400 ante claves o sentidos no permitidos;
+  - la escritura del último acceso como máximo una vez por minuto.
+
+  Las pruebas existentes de caducidad por inactividad y de límite 429 siguen pasando. Ruff pasó en el código modificado.
+- **Frontend.** Pasaron 26 pruebas (5 nuevas de `sorting.js`), ESLint, Prettier y la compilación de Vite. Con `node server.mjs` local, `/assets` se sirve con gzip y `Cache-Control: public, max-age=31536000, immutable`, e `index.html` con `no-store`. El JS principal transfiere 145 KB comprimido frente a 455 KB.
+- **Chrome con Playwright** (func y Vite locales contra `lab_lc_v13_ui_test`):
+  - Ordenamiento en Solicitudes por código ascendente y descendente, y por fecha objetivo.
+  - Ordenamiento en Trabajo por muestra, Administración por nombre y muestras de la ficha.
+  - En Reglas de cotización, «Reglas guardadas.» y el botón comparten el mismo centro vertical.
+  - Revisados también Recepción, Historial, el editor de cotización y el modal de revisión de ensayos.
+- **Limpieza.** `sql/limpieza_datos_operativos.sql` se ejecutó sobre datos ficticios en las 17 tablas: actividad administrativa, informe, foto, cotización con revisión, sesiones, límites, conexiones y borrador retirado. Quedaron 58 ensayos, solo admin@example.com sin empresa, 0 empresas, el correlativo en 104 sin confirmar y la versión 13. Los cuatro triggers volvieron a quedar activos y la siguiente solicitud fue SOL-00000001. Sin el administrador, el script se detuvo antes de borrar.
+- **Pendiente en Azure.** Fijar la concurrencia HTTP manual en 4 y el máximo de instancias, publicar api y client, y medir `Server-Timing` y la carga real. Vaciar el contenedor Blob tras la limpieza. Las pruebas locales no verifican Flex Consumption, la red privada ni el almacenamiento desplegado.
+
+## Verificación previa del esquema 13
+
 La instalación limpia y la migración SQL 11 se validaron en bases ficticias. Se conservaron las solicitudes y muestras existentes. Para la conexión histórica se comprobó que el servidor eligiera el instante más reciente entre sesión e inicio de sesión.
 
 Pasaron 111 pruebas del backend y 21 del frontend, Ruff, ESLint y la compilación de Vite. Se comprobó la eliminación con fotos, la recuperación de una falla de limpieza y la protección del historial activo. Se simularon peticiones concurrentes de autoguardado y envío con conexiones separadas a PostgreSQL.

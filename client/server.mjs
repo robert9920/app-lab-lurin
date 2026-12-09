@@ -1,5 +1,8 @@
 import express from "express";
+import compression from "compression";
 import helmet from "helmet";
+import http from "node:http";
+import https from "node:https";
 import { rateLimit } from "express-rate-limit";
 import { createProxyMiddleware } from "http-proxy-middleware";
 import path from "node:path";
@@ -21,6 +24,13 @@ if (
   targetUrl.hash
 )
   throw new Error("API_TARGET must be an origin without credentials or path");
+// Reuse TLS connections to Functions instead of a new handshake per API call;
+// idle sockets close before the platform drops them.
+const agent = new (targetUrl.protocol === "https:" ? https : http).Agent({
+  keepAlive: true,
+  maxSockets: 50,
+  timeout: 30000,
+});
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
@@ -40,6 +50,7 @@ app.use(
     referrerPolicy: { policy: "no-referrer" },
   }),
 );
+app.use(compression());
 app.get("/healthz", (_req, res) =>
   res.set("Cache-Control", "no-store").json({ ok: true }),
 );
@@ -69,6 +80,7 @@ app.use(
   createProxyMiddleware({
     pathFilter: "/api",
     target,
+    agent,
     changeOrigin: true,
     proxyTimeout: 60000,
     on: {
@@ -102,6 +114,15 @@ app.use(
   }),
 );
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "dist");
+// Vite names build assets by content hash, so they never change in place.
+app.use(
+  "/assets",
+  express.static(path.join(root, "assets"), {
+    index: false,
+    immutable: true,
+    maxAge: "1y",
+  }),
+);
 app.use(express.static(root, { index: false, maxAge: "1h" }));
 app.get("/{*path}", (_req, res) => {
   res.set("Cache-Control", "no-store");

@@ -192,12 +192,15 @@ export default function ReceptionForm({ request, onDone }) {
                     );
                   }}
                 />
-                <b>
-                  {[original.borehole, original.client_code]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </b>{" "}
-                · {original.material} <Badge state={original.condition} />
+                <span className="check-text">
+                  <b>
+                    {[original.borehole, original.client_code]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </b>
+                  <span>· {original.material}</span>
+                  <Badge state={original.condition} />
+                </span>
               </label>
               <p className="muted">
                 Declarado: {original.quantity ?? "Sin dato"} recipientes ·{" "}

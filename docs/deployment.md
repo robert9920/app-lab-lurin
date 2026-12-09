@@ -1,5 +1,62 @@
 # Publicación en Azure desde VS Code
 
+## Rendimiento, ordenamiento por columnas y limpieza (sin cambio de esquema)
+
+Esta entrega no cambia el esquema 13, las variables ni los recursos. Publica primero **api** en Functions y después **client** en App Service. client añade la dependencia `compression`: publica la carpeta completa con su `package-lock.json`, igual que siempre.
+
+**Concurrencia de Functions (lo más importante para la primera carga).** Con la opción «Usar un número asignado por el sistema», Flex Consumption asigna a Python **una** petición HTTP simultánea por instancia, sea cual sea la memoria. Cada pantalla pide 2–4 datos en paralelo: `/projects`, `/catalog`, `/technicians` y la lista. Con una sola instancia siempre preparada, el resto de peticiones abre instancias bajo demanda que arrancan en frío, y la pantalla espera a la más lenta. Por eso la carga tarda 5–6 s y vuelve a tardar cuando caducan los 30 s de caché del navegador.
+
+En **Function App → Escala y simultaneidad**:
+
+1. Simultaneidad HTTP: **Asignar manualmente = 4**. Coincide con el pool de cada proceso: 5 conexiones normales más 2 del contador de límites. Equivale a `az functionapp scale config set -g <grupo> -n <function-app> --trigger-type http --trigger-settings perInstanceConcurrency=4`.
+2. Instancias siempre preparadas: mantener `http = 1`. Así una página completa cabe en la instancia caliente.
+3. Recuento máximo de instancias: reducir de 100 a un valor acorde con PostgreSQL, por ejemplo **10**. Cada instancia puede abrir hasta 7 conexiones, así que el máximo de instancias por 7 debe quedar por debajo de `max_connections`, menos las conexiones reservadas y las administrativas.
+4. Confirmar que PostgreSQL y la Function App estén en la misma región y que App Service del portal tenga Always On.
+
+Guardar reinicia la Function App. Después, en las herramientas de red del navegador, compara `Server-Timing` de `GET /api/requests` y el tiempo total al volver a Trabajo de laboratorio pasados 30 s.
+
+**Cambios incluidos en el código:**
+- El proxy reutiliza conexiones TLS hacia Functions mediante keep-alive.
+- El proxy comprime HTML, JS, CSS y JSON. El JS principal baja de unos 455 KB a 145 KB transferidos.
+- Los archivos `/assets` con hash se guardan en caché un año.
+- Cada petición registra el último acceso de la sesión como máximo una vez por minuto. La caducidad por inactividad de 30 min no cambia.
+- El contador de límites usa una única sentencia en autocommit.
+- Cotizaciones reutiliza la caché de lectura como las demás listas.
+
+**Ordenamiento.** Las listas paginadas aceptan `sort` y `dir` (`asc`/`desc`) con una lista permitida por ruta (ver OpenAPI). Una clave desconocida devuelve 400 y sin `sort` se conserva el orden anterior.
+
+### Limpieza operativa de datos (opcional, destructiva)
+
+[sql/limpieza_datos_operativos.sql](../sql/limpieza_datos_operativos.sql):
+- **Conserva:** el catálogo de ensayos, la versión del esquema, las reglas de cotización y únicamente `admin@example.com`, con su contraseña y sin empresa.
+- **Borra:** todo lo demás, incluidas todas las empresas y el historial administrativo.
+- **Reinicia:** la numeración de solicitudes (la próxima será SOL-00000001) y el último correlativo de cotizaciones a 104 sin confirmar.
+
+No es una migración: no se ejecuta en instalaciones nuevas ni la ejecuta `manage.py migrate`.
+
+1. Respaldar PostgreSQL (copia del servidor flexible o `pg_dump`) y, si se quiere conservar evidencia, el contenedor de archivos.
+2. **Detener** la Function App. Esto detiene también el temporizador `cleanup_draft_photos` y evita escrituras durante la limpieza.
+3. Verificar el destino con `SELECT current_database(), max(version) FROM migraciones_esquema;`: debe ser **lab_lc** y **13**.
+4. Ejecutar el script completo como **propietario** (pgAdmin con la consulta completa, o `psql -v ON_ERROR_STOP=1 -f`).
+   - Se ejecuta en una sola transacción.
+   - Comprueba la versión 13 y que exista el administrador activo. Si falta, no borra nada.
+   - Deshabilita y vuelve a habilitar los cuatro triggers de protección, y valida el resultado antes del COMMIT.
+   - Ante cualquier error se revierte por completo.
+5. **Vaciar los archivos en Blob.** Ninguna fila conservada apunta a archivos, así que se vacía todo el contenedor privado de la aplicación (`STORAGE_CONTAINER`, en esta instalación `lab-informes`). Contiene:
+   - informes `{solicitud}/{informe}.pdf` en la raíz;
+   - fotos en `fotos/`;
+   - cotizaciones en `cotizaciones/`.
+
+   Desde el portal, en **Cuenta de almacenamiento → Contenedores → lab-informes**, selecciona todos y elimina. También puedes usar `az storage blob delete-batch --account-name <cuenta> --source lab-informes --auth-mode login` con un usuario que tenga Storage Blob Data Contributor.
+
+   **No** tocar la cuenta o los contenedores del host de Functions (`azure-webjobs-hosts`, `azure-webjobs-secrets` y el contenedor de despliegue de Flex). Si la cuenta tiene versionado o eliminación temporal, los blobs quedan recuperables hasta que caduque la retención o se eliminen esas versiones.
+6. Iniciar la Function App, entrar con `admin@example.com` y confirmar:
+   - el catálogo (58 ensayos);
+   - Administración con un solo usuario;
+   - en Cotizaciones → Reglas, el correlativo 104 pendiente de confirmar por Jefatura.
+
+   Si la contraseña del administrador nunca se inicializó, usar `python manage.py password` desde api con la cadena del propietario.
+
 ## Actualizar del esquema 12 al 13
 
 1. Respalda la base y confirma que es lab_lc en Azure o lab_lc_v3 en local. En versión 12, ejecuta solo [SQL 11](../sql/11_borradores_ultima_conexion.sql) como propietario. Confirma que la consulta de migraciones devuelve 13.
@@ -164,7 +221,7 @@ Plantillas sin secretos en `docs/settings/functions.example.json` y `docs/settin
 
 Codificar caracteres especiales de usuario/contraseña en la URL; nunca poner la URL en comandos compartidos, logs o capturas. Configurar secretos en variables privadas del servicio o referencias Key Vault. No subir local.settings.json. No definir UPLOAD_DIR en Azure. Mantener los ajustes generados para almacenamiento del host y Application Insights. Para esta instalación inicial usar la conexión protegida de almacenamiento del host generada por Azure; su acceso de red privado debe funcionar. Migrar ese host a identidad requiere sus roles específicos, no solo el permiso de informes.
 
-**Flex:** Python y versión 3.12 son propiedades del runtime del recurso. No copiar como ajustes `FUNCTIONS_WORKER_RUNTIME`, `FUNCTIONS_EXTENSION_VERSION`, `WEBSITE_RUN_FROM_PACKAGE`, `SCM_DO_BUILD_DURING_DEPLOYMENT` ni `ENABLE_ORYX_BUILD` de guías para otros planes. Tampoco Always On; Flex utiliza opciones propias de escalado/always ready. Empezar sin instancias always ready y con concurrencia HTTP 4; revisar latencia de arranque y conexiones antes de abrir acceso amplio. El pool permite hasta cinco conexiones por proceso; dimensionar máximo de instancias y presupuesto de PostgreSQL conjuntamente.
+**Flex:** Python y versión 3.12 son propiedades del runtime del recurso. No copiar como ajustes `FUNCTIONS_WORKER_RUNTIME`, `FUNCTIONS_EXTENSION_VERSION`, `WEBSITE_RUN_FROM_PACKAGE`, `SCM_DO_BUILD_DURING_DEPLOYMENT` ni `ENABLE_ORYX_BUILD` de guías para otros planes. Tampoco Always On; Flex utiliza opciones propias de escalado/always ready. Usar una instancia HTTP always ready y concurrencia HTTP asignada manualmente en 4 (Python usa 1 si se deja al sistema); revisar latencia de arranque y conexiones antes de abrir acceso amplio. El pool permite hasta cinco conexiones por proceso; dimensionar máximo de instancias y presupuesto de PostgreSQL conjuntamente.
 
 Instalar extensión Azure Functions de VS Code, iniciar sesión en la suscripción correcta y **abrir api como carpeta del workspace**. Seleccionar `Azure Functions: Deploy to Function App...`, destino Flex correcto, con compilación remota. La raíz publicada debe contener host.json, function_app.py y requirements.txt. Incluir requirements.lock.txt, schema_names.py, blueprints, services, módulos comunes, logo y certificados públicos. `.funcignore` excluye secretos, PDFs locales, entornos, cachés, pruebas y manage.py. No copiar dependencias de Windows a Linux.
 

@@ -14,8 +14,8 @@ from security import (
 )
 from services import workflow as w
 from services.common import audit, touch
-from services.filters import TASK_STATES, request_filters, request_state_filter, state_filter
-from services.statuses import assay_case, assay_filter, lifecycle_filter, normalize_counts
+from services.filters import TASK_STATES, request_filters, request_state_filter, sort_order, state_filter
+from services.statuses import ASSAY_STATUSES, assay_case, assay_filter, lifecycle_filter, normalize_counts
 from validation import (
     Action,
     AssaysEdit,
@@ -36,6 +36,34 @@ bp = func.Blueprint()
 SCOPE = REQUEST_SCOPE
 TASK_FROM = "FROM ensayos_muestra a JOIN muestras s ON s.id=a.muestra_id JOIN solicitudes r ON r.id=s.solicitud_id\n    JOIN catalogo_ensayos c ON c.id=a.ensayo_id LEFT JOIN usuarios t ON t.id=a.tecnico_id"
 OPEN = "a.estado_revision='APPROVED' AND r.estado_solicitud='APPROVED' AND r.estado_general='CREATED' AND a.estado_ensayo NOT IN ('COMPLETED','CANCELLED')"
+# Column sorts accept only these keys; every expression keeps the caller's authorization scope.
+REQUEST_SORTS = {
+    "code": "r.codigo",
+    "requester": "lower(author.nombre)",
+    "state": "CASE WHEN r.estado_solicitud='DRAFT' THEN 0 WHEN r.estado_general='CREATED' THEN 1 WHEN r.estado_general='CANCELLED' THEN 2 ELSE 3 END",
+    "notes": "nullif(lower(btrim(r.observaciones)),'')",
+    "progress": "(SELECT count(*) FILTER(WHERE ax.estado_ensayo='COMPLETED')::numeric"
+    " /nullif(count(*) FILTER(WHERE ax.estado_revision<>'REJECTED' AND ax.estado_ensayo<>'CANCELLED'),0)"
+    " FROM muestras sx JOIN ensayos_muestra ax ON ax.muestra_id=sx.id"
+    " WHERE sx.solicitud_id=r.id AND (:all_samples OR ax.tecnico_id=:u))",
+    "pending": "(SELECT count(*) FROM muestras s WHERE s.solicitud_id=r.id AND s.condicion<>'OK' AND "
+    + SAMPLE_SCOPE
+    + ")",
+    "created": "r.creado_en",
+    "target": "r.fecha_objetivo",
+}
+WORK_SORTS = {
+    "sample": "lower(concat_ws(' ',nullif(s.calicata_sondaje,''),s.codigo_cliente))",
+    "requester": "lower(author.nombre)",
+    "status": "array_position(ARRAY['"
+    + "','".join(ASSAY_STATUSES)
+    + "'],CASE WHEN a.row_kind='sample_without_assays' THEN 'WAITING_ASSAYS' ELSE "
+    + assay_case()
+    + " END)",
+    "technician": "lower(t.nombre)",
+    "planned": "a.inicio_previsto",
+    "actual": "a.iniciado_en",
+}
 
 
 def paging(req):
@@ -162,7 +190,7 @@ def requests(db, req):
         "FROM solicitudes r JOIN usuarios author ON author.id=r.creado_por JOIN empresas org ON org.id=r.empresa_id",
         where,
         params,
-        "r.creado_en DESC,r.id",
+        sort_order(req, REQUEST_SORTS, "r.creado_en DESC,r.id"),
     )
     if not result["items"]:
         return result
@@ -346,7 +374,7 @@ def work(db, req):
         + " JOIN usuarios author ON author.id=r.creado_por JOIN empresas org ON org.id=r.empresa_id",
         " AND ".join(where),
         params,
-        "a.fin_previsto NULLS LAST,r.codigo,s.codigo_cliente,c.nombre,a.id",
+        sort_order(req, WORK_SORTS, "a.fin_previsto NULLS LAST,r.codigo,s.codigo_cliente,c.nombre,a.id"),
     )
     w.review_projection(db, [t for t in result["items"] if t["row_kind"] == "assay"])
     w.state_reason_projection(db, [t for t in result["items"] if t["row_kind"] == "assay"])

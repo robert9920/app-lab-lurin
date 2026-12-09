@@ -1416,6 +1416,37 @@
             "description": "Compatibilidad con enlaces anteriores: existencia de muestras autorizadas sin ningún ensayo. Independiente del estado; AND. La interfaz utiliza status=WAITING_ASSAYS."
           },
           {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code",
+                "requester",
+                "state",
+                "notes",
+                "progress",
+                "pending",
+                "created",
+                "target"
+              ]
+            },
+            "description": "Columna de orden de una lista permitida en el servidor; otro valor devuelve 400. Sin sort se conserva el orden predeterminado, que también desempata. Vacíos al final."
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            },
+            "description": "Sentido del orden indicado en sort: asc (menor a mayor, A–Z) o desc."
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -2418,6 +2449,35 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sample",
+                "requester",
+                "status",
+                "technician",
+                "planned",
+                "actual"
+              ]
+            },
+            "description": "Columna de orden de una lista permitida en el servidor; otro valor devuelve 400. Sin sort se conserva el orden predeterminado, que también desempata. Vacíos al final."
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            },
+            "description": "Sentido del orden indicado en sort: asc (menor a mayor, A–Z) o desc."
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -3376,6 +3436,33 @@
             "description": "UUID; filtra únicamente dentro del alcance autorizado. selected obtiene la etiqueta de una opción al recargar."
           },
           {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "name",
+                "request",
+                "requester",
+                "uploaded"
+              ]
+            },
+            "description": "Columna de orden de una lista permitida en el servidor; otro valor devuelve 400. Sin sort se conserva el orden predeterminado, que también desempata. Vacíos al final."
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            },
+            "description": "Sentido del orden indicado en sort: asc (menor a mayor, A–Z) o desc."
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -3639,6 +3726,35 @@
               "format": "date"
             },
             "description": "Fecha de creación de solicitud; ambos extremos inclusivos en America/Lima."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code",
+                "customer",
+                "origin",
+                "issued",
+                "valid_until",
+                "total"
+              ]
+            },
+            "description": "Columna de orden de una lista permitida en el servidor; otro valor devuelve 400. Sin sort se conserva el orden predeterminado, que también desempata. Vacíos al final."
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            },
+            "description": "Sentido del orden indicado en sort: asc (menor a mayor, A–Z) o desc."
           },
           {
             "name": "page",

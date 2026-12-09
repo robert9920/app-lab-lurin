@@ -1,10 +1,49 @@
-import { assayStatus } from "../services/statuses";
+import { assayStatus, assayStatuses } from "../services/statuses";
 import useErrorNotice from "../hooks/useErrorNotice";
+import { useLocalSort } from "../hooks/useSort";
+import { rankIn, sortRows } from "../services/sorting";
 import AssayReviewState from "./AssayReviewState";
 import { useEffect, useState } from "react";
 import { api, messageOf } from "../services/api";
-import { Badge, Button, Field, ErrorBox, Empty, fmtDate } from "./ui";
-export default function WorkPanel({ request, user, onDone, bulk = false }) {
+import {
+  Badge,
+  Button,
+  Field,
+  ErrorBox,
+  Empty,
+  SortHeader,
+  fmtDate,
+} from "./ui";
+const statusRank = rankIn(assayStatuses.map((s) => s.id));
+const taskColumns = {
+  sample: {
+    value: (t) => [t.sample_borehole, t.sample_code].filter(Boolean).join(" "),
+  },
+  requester: { value: (t) => t.requester_name },
+  status: {
+    value: (t) => statusRank(t.assay_status || assayStatus(t)),
+    type: "number",
+  },
+  technician: { value: (t) => t.technician_name },
+  planned: { value: (t) => t.planned_start, type: "date" },
+  actual: { value: (t) => t.started_at, type: "date" },
+};
+// With onSort the server already returns the rows in order (paginated list);
+// otherwise the loaded rows are sorted here.
+export default function WorkPanel({
+  request,
+  user,
+  onDone,
+  bulk = false,
+  sort: serverSort,
+  onSort,
+}) {
+  const [localSort, setLocalSort] = useLocalSort();
+  const sort = onSort ? serverSort : localSort,
+    setSort = onSort || setLocalSort;
+  const rows = onSort
+    ? request.tasks
+    : sortRows(request.tasks, sort, taskColumns);
   const [selected, setSelected] = useState([]),
     [technicians, setTechnicians] = useState([]),
     [action, setAction] = useState(
@@ -116,16 +155,38 @@ export default function WorkPanel({ request, user, onDone, bulk = false }) {
                         />
                       </th>
                     )}
-                    <th>Muestra / ensayo</th>
-                    {bulk && <th>Solicitante / Empresa</th>}
-                    <th>Estado</th>
-                    <th>Técnico</th>
-                    <th>Programación</th>
-                    <th>Inicio / fin real</th>
+                    <SortHeader column="sample" sort={sort} onSort={setSort}>
+                      Muestra / ensayo
+                    </SortHeader>
+                    {bulk && (
+                      <SortHeader
+                        column="requester"
+                        sort={sort}
+                        onSort={setSort}
+                      >
+                        Solicitante / Empresa
+                      </SortHeader>
+                    )}
+                    <SortHeader column="status" sort={sort} onSort={setSort}>
+                      Estado
+                    </SortHeader>
+                    <SortHeader
+                      column="technician"
+                      sort={sort}
+                      onSort={setSort}
+                    >
+                      Técnico
+                    </SortHeader>
+                    <SortHeader column="planned" sort={sort} onSort={setSort}>
+                      Programación
+                    </SortHeader>
+                    <SortHeader column="actual" sort={sort} onSort={setSort}>
+                      Inicio / fin real
+                    </SortHeader>
                   </tr>
                 </thead>
                 <tbody>
-                  {request.tasks.map((t) => (
+                  {rows.map((t) => (
                     <tr key={t.id || "sample-" + t.sample_id}>
                       {staff && (
                         <td>

@@ -14,10 +14,13 @@ import {
   Field,
   Loading,
   PageHead,
+  SortHeader,
 } from "../components/ui";
 import SearchSelect from "../components/SearchSelect";
-import { api, fetchPdf, messageOf } from "../services/api";
+import { api, fetchPdf, messageOf, peekRead } from "../services/api";
 import useErrorNotice from "../hooks/useErrorNotice";
+import { useLocalSort, useUrlSort } from "../hooks/useSort";
+import { sortRows } from "../services/sorting";
 
 const url = "/quotes";
 const dollars = new Intl.NumberFormat("es-PE", {
@@ -32,25 +35,36 @@ const nameForPdf = (code, revision) => code + "-R" + revision + ".pdf";
 const pdfPath = (id, document) =>
   url + "/" + id + "/revisions/" + document + "/download";
 
+// The history list reuses the shared read cache: a previous result is shown at
+// once and refreshed in the background, like the other listings.
 function useQuoteData(path, params, setError) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const query = new URLSearchParams(
+    Object.entries(JSON.parse(params)).filter(([, value]) => value !== ""),
+  ).toString();
+  const endpoint = query ? path + "?" + query : path;
+  const [data, setData] = useState(() => peekRead(endpoint) || null);
+  const [loading, setLoading] = useState(() => !peekRead(endpoint));
   useEffect(() => {
-    const abort = new AbortController();
-    setLoading(true);
-    setData(null);
+    let live = true;
+    const cached = peekRead(endpoint);
+    setData(cached || null);
+    setLoading(!cached);
     setError("");
     api
-      .get(path, { params: JSON.parse(params), signal: abort.signal })
-      .then(({ data: result }) => setData(result))
+      .get(endpoint)
+      .then(({ data: result }) => {
+        if (live) setData(result);
+      })
       .catch((error) => {
-        if (!abort.signal.aborted) setError(messageOf(error));
+        if (live) setError(messageOf(error));
       })
       .finally(() => {
-        if (!abort.signal.aborted) setLoading(false);
+        if (live) setLoading(false);
       });
-    return () => abort.abort();
-  }, [path, params, setError]);
+    return () => {
+      live = false;
+    };
+  }, [endpoint, setError]);
   return { data, loading };
 }
 
@@ -134,9 +148,15 @@ function History() {
   const filters = Object.fromEntries(
     quoteFilters.map((key) => [key, params.get(key) || ""]),
   );
+  const [sort, setSort] = useUrlSort();
   const { data, loading } = useQuoteData(
     url,
-    JSON.stringify({ ...filters, page, limit: 30 }),
+    JSON.stringify({
+      ...filters,
+      page,
+      limit: 30,
+      ...(sort.key ? { sort: sort.key, dir: sort.dir } : {}),
+    }),
     setError,
   );
   const goToPage = (n) => {
@@ -173,7 +193,11 @@ function History() {
           apply={(values) =>
             setParams(
               Object.fromEntries(
-                Object.entries(values).filter(([, value]) => value),
+                Object.entries({
+                  ...values,
+                  sort: params.get("sort"),
+                  dir: params.get("dir"),
+                }).filter(([, value]) => value),
               ),
             )
           }
@@ -189,12 +213,23 @@ function History() {
                 <table className="quote-history-table">
                   <thead>
                     <tr>
-                      <th>Cotización</th>
-                      <th>Cliente</th>
-                      <th>Origen</th>
-                      <th>Emisión</th>
-                      <th>Vigencia hasta</th>
-                      <th>Total</th>
+                      {[
+                        ["code", "Cotización"],
+                        ["customer", "Cliente"],
+                        ["origin", "Origen"],
+                        ["issued", "Emisión"],
+                        ["valid_until", "Vigencia hasta"],
+                        ["total", "Total"],
+                      ].map(([key, label]) => (
+                        <SortHeader
+                          key={key}
+                          column={key}
+                          sort={sort}
+                          onSort={setSort}
+                        >
+                          {label}
+                        </SortHeader>
+                      ))}
                       <th className="quote-action-cell">Acciones</th>
                     </tr>
                   </thead>
@@ -262,10 +297,19 @@ function History() {
   );
 }
 
+const revisionColumns = {
+  revision: { value: (r) => r.revision, type: "number" },
+  customer: { value: (r) => r.customer },
+  issued: { value: (r) => r.issue_date, type: "date" },
+  issuer: { value: (r) => r.issuer_name },
+  total: { value: (r) => r.total, type: "number" },
+};
+
 function Detail() {
   const { id } = useParams();
   const [error, setError] = useErrorNotice();
   const { data, loading } = useQuoteData(url + "/" + id, "{}", setError);
+  const [sort, setSort] = useLocalSort();
   async function download(row) {
     try {
       await fetchPdf(pdfPath(id, row.id), nameForPdf(data.code, row.revision));
@@ -297,29 +341,42 @@ function Detail() {
                 <table className="quote-history-table">
                   <thead>
                     <tr>
-                      <th>Revisión</th>
-                      <th>Cliente</th>
-                      <th>Fecha de emisión</th>
-                      <th>Emitió</th>
-                      <th>Total</th>
+                      {[
+                        ["revision", "Revisión"],
+                        ["customer", "Cliente"],
+                        ["issued", "Fecha de emisión"],
+                        ["issuer", "Emitió"],
+                        ["total", "Total"],
+                      ].map(([key, label]) => (
+                        <SortHeader
+                          key={key}
+                          column={key}
+                          sort={sort}
+                          onSort={setSort}
+                        >
+                          {label}
+                        </SortHeader>
+                      ))}
                       <th className="quote-action-cell">PDF</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {data.revisions.map((row) => (
-                      <tr key={row.id}>
-                        <td>R{row.revision}</td>
-                        <td>{row.customer}</td>
-                        <td>{dateLabel(row.issue_date)}</td>
-                        <td>{row.issuer_name}</td>
-                        <td>{money(row.total)}</td>
-                        <td className="quote-action-cell">
-                          <Button onClick={() => download(row)}>
-                            Descargar PDF
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
+                    {sortRows(data.revisions, sort, revisionColumns).map(
+                      (row) => (
+                        <tr key={row.id}>
+                          <td>R{row.revision}</td>
+                          <td>{row.customer}</td>
+                          <td>{dateLabel(row.issue_date)}</td>
+                          <td>{row.issuer_name}</td>
+                          <td>{money(row.total)}</td>
+                          <td className="quote-action-cell">
+                            <Button onClick={() => download(row)}>
+                              Descargar PDF
+                            </Button>
+                          </td>
+                        </tr>
+                      ),
+                    )}
                   </tbody>
                 </table>
               </div>

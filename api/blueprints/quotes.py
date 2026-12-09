@@ -11,7 +11,7 @@ from quote_validation import QuoteInput, QuoteIssue, QuoteRules
 from security import rate_limit, require_role, session
 from services import quotes as service
 from services import storage
-from services.filters import date_filters
+from services.filters import date_filters, sort_order
 
 bp = func.Blueprint()
 
@@ -23,6 +23,15 @@ def quoter(db, req):
 
 
 QUOTE_NAMES = {key: f"btrim(v.datos->'calculation'->'header'->>'{key}')" for key in ("customer", "contact")}
+
+QUOTE_SORTS = {
+    "code": "q.codigo",
+    "customer": "lower(" + QUOTE_NAMES["customer"] + ")",
+    "origin": "r.codigo",
+    "issued": "v.datos->'calculation'->'header'->>'issue_date'",
+    "valid_until": "v.datos->'calculation'->>'valid_until'",
+    "total": "(v.datos->'calculation'->>'total')::numeric",
+}
 
 
 def quote_name_id(name):
@@ -61,7 +70,7 @@ def quote_history(db, req):
         + " ORDER BY v.revision DESC LIMIT 1) v ON true",
         "true",
         params,
-        "v.creado_en DESC,q.id",
+        sort_order(req, QUOTE_SORTS, "v.creado_en DESC,q.id"),
     )
 
 
