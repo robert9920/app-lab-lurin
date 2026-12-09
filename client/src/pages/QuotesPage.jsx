@@ -193,7 +193,7 @@ function History() {
                       <th>Cliente</th>
                       <th>Origen</th>
                       <th>Emisión</th>
-                      <th>Generación (Lima)</th>
+                      <th>Vigencia hasta</th>
                       <th>Total</th>
                       <th className="quote-action-cell">Acciones</th>
                     </tr>
@@ -213,14 +213,7 @@ function History() {
                         </td>
                         <td>{row.request_code || "Directa"}</td>
                         <td>{dateLabel(row.issue_date)}</td>
-                        <td>
-                          {row.created_at
-                            ? new Date(row.created_at).toLocaleDateString(
-                                "es-PE",
-                                { timeZone: "America/Lima" },
-                              )
-                            : "—"}
-                        </td>
+                        <td>{dateLabel(row.valid_until)}</td>
                         <td>{money(row.total)}</td>
                         <td className="quote-action-cell">
                           <div className="quote-actions">

@@ -1,5 +1,5 @@
 ---
-title: Laboratorio Lara Consulting · PostgreSQL v11
+title: Laboratorio Lara Consulting · PostgreSQL v13
 config:
   theme: neutral
 ---
@@ -175,6 +175,17 @@ erDiagram
         uuid emitido_por FK
         timestamptz creado_en
     }
+    conexiones_usuarios {
+        uuid usuario_id PK,FK
+        timestamptz ultima_conexion_en
+    }
+    borradores_eliminados {
+        uuid id PK
+        uuid autor_id FK
+        timestamptz eliminado_en
+        boolean fotos_pendientes
+        timestamptz ultimo_intento_en
+    }
     fotos {
         uuid id PK
         uuid solicitud_id FK
@@ -188,6 +199,8 @@ erDiagram
     }
     usuarios |o--o{ actividad : "autor_id"
     solicitudes |o--o{ actividad : "solicitud_id"
+    usuarios ||--o{ borradores_eliminados : "autor_id"
+    usuarios ||--o{ conexiones_usuarios : "usuario_id"
     usuarios ||--o{ cotizaciones : "creado_por"
     solicitudes |o--o{ cotizaciones : "solicitud_id"
     catalogo_ensayos ||--o{ ensayos_muestra : "ensayo_id"

@@ -1,4 +1,10 @@
-# Guía de desarrollo · Laboratorio Lara Consulting · esquema 12
+# Guía de desarrollo · Laboratorio Lara Consulting · esquema 13
+
+## Esquema 13
+
+SQL11 actualiza 12→13. Solo el autor CLIENT elimina un DRAFT abierto con versión vigente. El retiro elimina sus datos dependientes y conserva un registro mínimo para idempotencia y para reintentar la limpieza de su carpeta de fotos. Proteger solicitudes enviadas e historial de solicitudes activas también en PostgreSQL.
+
+Registrar última conexión por cuenta después de autenticaciones, consultas y acciones completadas. Excluir comprobación de sesión y cierre de sesión. Administración es la única proyección pública de esa fecha y la muestra en America/Lima.
 
 ## Esquema 12
 
@@ -12,12 +18,12 @@ Autorizar fotos por solicitud, muestra y operación de recepción. Una foto glob
 
 ## Actualización 10: cotizaciones y límites API
 
-- SQL08 migra de 9 a 10, sin reinicio. SQL01 instala 12. Las tres tablas nuevas conservan reglas, series y revisiones inmutables. Heredar los permisos de ejecución mínimos, conservar bases lab_lc/lab_lc_v3 y publicar api y client coordinadamente desde VS Code.
+- SQL08 migra de 9 a 10, sin reinicio. SQL01 instala 13. Las tres tablas nuevas conservan reglas, series y revisiones inmutables. Heredar los permisos de ejecución mínimos, conservar bases lab_lc/lab_lc_v3 y publicar api y client coordinadamente desde VS Code.
 - QUOTER es el único rol comercial. ADMIN asigna el permiso, sin obtener acceso al módulo. Cotizadores comparten historial y reglas. La búsqueda de origen solo devuelve enviadas abiertas con aprobados no cancelados. Mantener la privacidad de borradores, el alcance de rutas generales y flujo de laboratorio independiente.
 - Calcular con Decimal y redondeo Excel. Revalidar IDs aprobados, reglas, tarifario, versión e idempotencia antes de emitir. Guardar PDF privado en cotizaciones/ y datos de cada revisión. No enviar correo, pedir aceptación ni alterar OT o ejecución.
 - El PDF usa los elementos vectoriales exportados de Word en `api/data/quote-template.pdf`. `scripts/prepare_quote_template.py` prepara esa base sin marcadores ni cuentas. ReportLab rellena los campos y compone las tablas al emitir. Solo el backend lee QUOTE_BANK_ACCOUNTS_JSON. Excluir valores reales de Git, navegador, muestras y logs. Mantener el material de Extra fuera de publicación.
 - Sesión opaca revocable, CSRF/origen y Function Key privada. 300 por IP/minuto por instancia del proxy, 120 por usuario/minuto compartido en PostgreSQL. Emisión 6/min, lectura e impresión de PDF 30/min, carga de informes 10/15 min. Conservar límites previos de autenticación. Devolver 429 con Retry-After. Contadores con pool separado y acotado.
-- Pruebas de esquema 12 solo en bases ficticias locales lab_lc_v12_unit_test y lab_lc_v12_migration_test. Generar OpenAPI, Mermaid/SVG y diccionario desde la base ficticia.
+- Pruebas de esquema 13 solo en bases ficticias locales lab_lc_v13_unit_test y lab_lc_v13_migration_test. Generar OpenAPI, Mermaid/SVG y diccionario desde la base ficticia.
 
 ## Antecedente 9: borradores y motivos públicos
 
@@ -38,7 +44,7 @@ La instrucción del usuario reemplaza Entra de la skill azure-fullstack-entra-po
 
 Catorce tablas: empresas, usuarios, catalogo_ensayos, solicitudes, muestras, ensayos_muestra, informes, actividad, sesiones, limites_intentos, migraciones_esquema, reglas_cotizacion, cotizaciones y revisiones_cotizacion. Nombres físicos en español sin tildes, JSON compatible mediante schema_names.py. No traducción de SQL en runtime.
 
-Local conserva lab_lc_v3; producción lab_lc. Esquema 12 independiente del nombre. 01 instala 12 en base vacía y 02 el catálogo oficial. 05 conserva las migraciones históricas 3→7. SQL06 es una actualización 7→8 explícita y destructiva autorizada: elimina solicitudes/muestras/ensayos/metadatos de informes/actividad asociada/catálogo; conserva empresas, usuarios, contraseñas, sesiones, límites, historial administrativo y correlativos. No elimina PDF físicos. Respaldar, exportar claves de informes, detener versiones anteriores y ejecutar como propietario con comprobación de versión/transacción; restablecer triggers antes de COMMIT. No ejecutar sobre bases reales desde pruebas. manage.py migrate NO ejecuta SQL06 ni el reinicio: solo base vacía o versión 12. SQL07 actualiza 8→9 y SQL08 actualiza 9→10 sin reiniciar datos. No ejecutar SQL05–10 después de instalación limpia. Publicación coordinada de ambos paquetes. Documentar la configuración bancaria nueva.
+Local conserva lab_lc_v3; producción lab_lc. Esquema 13 independiente del nombre. 01 instala 13 en base vacía y 02 el catálogo oficial. 05 conserva las migraciones históricas 3→7. SQL06 es una actualización 7→8 explícita y destructiva autorizada: elimina solicitudes/muestras/ensayos/metadatos de informes/actividad asociada/catálogo; conserva empresas, usuarios, contraseñas, sesiones, límites, historial administrativo y correlativos. No elimina PDF físicos. Respaldar, exportar claves de informes, detener versiones anteriores y ejecutar como propietario con comprobación de versión/transacción; restablecer triggers antes de COMMIT. No ejecutar sobre bases reales desde pruebas. manage.py migrate NO ejecuta SQL06 ni el reinicio: solo base vacía o versión 13. SQL07 actualiza 8→9 y SQL08 actualiza 9→10 sin reiniciar datos. No ejecutar SQL05–11 después de instalación limpia. Publicación coordinada de ambos paquetes. Documentar la configuración bancaria nueva.
 
 Catálogo oficial 58 registros con precio de ID_Ensayos A2:B59, LC-001…LC-058; excluir Trabajo de Campo/Oficina. USD positivo finito máximo2 decimales, método Por confirmar con laboratorio, activos. ADMIN edita todos los campos por UUID, no upsert por código. GET /catalog precio solo ADMIN/MANAGER; TECH/CLIENT reciben metadatos sin precio. Selector activo buscable por nombre/código/método y categoría, métodos visibles, selección múltiple, reutilizado en declaración/adiciones/lotes; mantener locks revisados, unicidad y límite40.
 
@@ -78,7 +84,7 @@ blueprints HTTP; services/workflow.py reglas; security.py alcance/sesión; servi
 
 Desde client: npm ci, npm run dev, npm run lint, npm test, npm run build. Desde api con entorno Anaconda Python3.12: pip install -r requirements-dev.txt, func start, pytest -q, ruff check/format acotados a código. No alterar local.settings.json privado para pruebas. TEST_DATABASE_URL solo base ficticia permitida; fixtures rollback. E2E cuenta privada ficticia. No contraseñas universales en SQL/código. Migración fixture schema_v3.sql solo pruebas.
 
-scripts/export_contracts.py exporta desde esquema 12 instalado (solo lectura) diccionario completo README, Mermaid, schema-columns y OpenAPI. Regenerar SVG y verificar visualmente. README explica cada campo, instalación y reglas; docs/deployment.md actualización/publicación/respaldos; docs/verification.md resultados reales y pendientes.
+scripts/export_contracts.py exporta desde esquema 13 instalado (solo lectura) diccionario completo README, Mermaid, schema-columns y OpenAPI. Regenerar SVG y verificar visualmente. README explica cada campo, instalación y reglas; docs/deployment.md actualización/publicación/respaldos; docs/verification.md resultados reales y pendientes.
 
 Revisar .gitignore, .funcignore y client/.vscode/settings.json de forma independiente. Excluir entornos Windows, cachés, .local, secretos y PDF operativos. Incluir lockfiles, certificados públicos de api/certs y la base sanitizada de cotización `api/data/quote-template.pdf`. No alterar proxy/infra ya desplegada sin necesidad. Functions AuthLevel.FUNCTION; proxy privado App Service. No afirmar Azure verificado por pruebas locales.
 
@@ -90,7 +96,7 @@ Miembros de personal ven autor y empresa snapshot en las cuatro listas. Estados 
 
 Autor CLIENT o MANAGER cancela solicitudes enviadas con version/reason obligatorios en actions cancel; ADMIN sin MANAGER y TECH no cancelan. Lote atómico, preservar completados/rechazados y fechas/informes, auditar cada cancelación; no reabrir. Terminales bloqueadas en request_access para todas las escrituras; read/download/print autorizados permanecen. can_receive solo CREATED; can_print independiente del ciclo. Carga y recepción excluyen CANCELLED. Cerrar MANAGER exige al menos un completado y requisitos existentes; cierres históricos no se invalidan. Global reject legacy devuelve409, no confundir rechazo individual y cancelación de solicitud.
 
-Fechas inclusivas Lima; Borrar filtros centrado limpia toda consulta y reinicia selectores/página sin cambiar vista. CLIENT externo puro no ve proyecto. Edición/revisión/reenvío de ensayos preserva las reglas v6, IDs, motivos y atomicidad. Mantener las quince tablas del esquema 12.
+Fechas inclusivas Lima; Borrar filtros centrado limpia toda consulta y reinicia selectores/página sin cambiar vista. CLIENT externo puro no ve proyecto. Edición/revisión/reenvío de ensayos preserva las reglas v6, IDs, motivos y atomicidad. Mantener las diecisiete tablas del esquema 13.
 
 Recepción usa Estado Recepción, no etiquetas de revisión/ejecución. `/requests?view=reception` añade reception_counts NOT_RECEIVED/OBSERVED/DAMAGED/INSUFFICIENT calculado en SQL con SAMPLE_SCOPE, sin joins que multipliquen muestras por ensayo. Sin OT se deriva de codigo_ot. Conservar condition NOT_RECEIVED/issues/NO_OT y los demás filtros; retirar status de URLs antiguas de /reception y reiniciar página sin cambiar permisos ni reglas de OT. La API conserva status para compatibilidad, pero la interfaz de Recepción no lo envía.
 

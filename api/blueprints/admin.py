@@ -35,7 +35,7 @@ def admin_data(db, req):
         "organizations": rows(db, "SELECT * FROM empresas ORDER BY nombre"),
         "users": rows(
             db,
-            "SELECT u.id,u.nombre,u.correo,u.num_telefono,u.cargo,u.roles,u.activo,u.empresa_id\n                FROM usuarios u ORDER BY u.nombre",
+            "SELECT u.id,u.nombre,u.correo,u.num_telefono,u.cargo,u.roles,u.activo,u.empresa_id,\n                c.ultima_conexion_en last_connected_at FROM usuarios u\n                LEFT JOIN conexiones_usuarios c ON c.usuario_id=u.id ORDER BY u.nombre",
         ),
         "catalog": rows(db, "SELECT * FROM catalogo_ensayos ORDER BY codigo"),
     }

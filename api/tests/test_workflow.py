@@ -309,5 +309,5 @@ def test_schema_fifteen_tables(db):
             db,
             "SELECT count(*) n FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'",
         )["n"]
-        == 15
+        == 17
     )

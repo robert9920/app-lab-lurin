@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Laboratorio Lara Consulting",
-    "version": "12.0.0",
+    "version": "13.0.0",
     "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. Los lotes de /work son transaccionales. Cada informe se hace visible al confirmar la carga."
   },
   "servers": [
@@ -218,7 +218,47 @@
         "summary": "admin data",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "last_connected_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "organizations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "catalog": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Validación"
@@ -259,7 +299,8 @@
             "description": "Dependencia o configuración no disponible"
           }
         },
-        "parameters": []
+        "parameters": [],
+        "description": "Requiere ADMIN. Última autenticación, consulta o acción completada por usuario."
       }
     },
     "/management/organizations": {
@@ -1512,6 +1553,9 @@
                     "unapproved_count": {
                       "type": "integer"
                     },
+                    "can_delete_draft": {
+                      "type": "boolean"
+                    },
                     "can_edit": {
                       "type": "boolean",
                       "description": "Autor CLIENT antes de aprobación; declaración recibida protegida."
@@ -1771,6 +1815,106 @@
           }
         },
         "description": "DRAFT usa DraftEdit parcial; las solicitudes enviadas exigen RequestEdit completo. La API decide desde el estado almacenado y comprueba versión/autor; no hay bandera de relajación elegible por cliente."
+      },
+      "delete": {
+        "operationId": "request_detail_delete",
+        "summary": "request detail",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "deleted"
+                  ],
+                  "properties": {
+                    "deleted": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Version"
+              }
+            }
+          }
+        },
+        "description": "El autor elimina definitivamente un borrador con su versión actual. Un reintento del autor devuelve el mismo resultado. La limpieza de fotos se procesa por separado."
       }
     },
     "/requests/{rid}/actions": {
@@ -3519,7 +3663,7 @@
         "tags": [
           "Cotizaciones"
         ],
-        "description": "Una fila por cotización, con la última revisión que cumple los filtros. Generación se basa en el timestamp grabado, con días inclusivos de Lima."
+        "description": "Una fila por cotización, con la última revisión que cumple los filtros. El filtro de generación usa el instante grabado, con días inclusivos de Lima. Cada fila devuelve issue_date y valid_until de la revisión guardada."
       }
     },
     "/quotes/filter-options": {
@@ -6180,6 +6324,21 @@
         "title": "DraftEdit",
         "type": "object"
       },
+      "Version": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "Version",
+        "type": "object"
+      },
       "Action": {
         "additionalProperties": false,
         "properties": {
@@ -6643,21 +6802,6 @@
           "samples"
         ],
         "title": "AssaysEdit",
-        "type": "object"
-      },
-      "Version": {
-        "additionalProperties": false,
-        "properties": {
-          "version": {
-            "exclusiveMinimum": 0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version"
-        ],
-        "title": "Version",
         "type": "object"
       },
       "AssayDecision": {

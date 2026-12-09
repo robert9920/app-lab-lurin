@@ -11,6 +11,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from config import settings
 from database import execute, limiter_engine, one
 from errors import AppError
+from services.connection_history import connected_user
 
 hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=1)
 DUMMY = hasher.hash(secrets.token_urlsafe(24))
@@ -105,7 +106,7 @@ def laboratory_access(db, user, rid, version=None):
     return request
 
 
-def session(db, req):
+def session(db, req, *, track_activity=True):
     token = token_from(req)
     user = one(
         db,
@@ -125,6 +126,8 @@ def session(db, req):
             raise AppError(403, "Protección CSRF: recarga la página.")
     rate_limit(f"api:{user['id']}", maximum=120, minutes=1)
     execute(db, "UPDATE sesiones SET ultimo_acceso=now() WHERE hash_token=:hash", hash=digest(token))
+    if track_activity:
+        connected_user.set(user["id"])
     return user
 
 

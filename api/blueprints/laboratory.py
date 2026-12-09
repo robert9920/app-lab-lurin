@@ -215,10 +215,13 @@ def requests(db, req):
     return result
 
 
-@bp.route(route="requests/{rid}", methods=["GET", "PUT"])
+@bp.route(route="requests/{rid}", methods=["GET", "PUT", "DELETE"])
 @endpoint
 def request_detail(db, req):
     u, rid = session(db, req), uid(req.route_params["rid"])
+    if req.method == "DELETE":
+        w.delete_draft(db, u, rid, body(req, Version).version)
+        return {"deleted": True}
     if req.method == "PUT":
         current = request_access(db, u, rid)
         w.edit_request(db, u, rid, body(req, DraftEdit if current["status"] == "DRAFT" else RequestEdit))

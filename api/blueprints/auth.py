@@ -18,6 +18,7 @@ from security import (
     verify_password,
 )
 from services.common import audit
+from services.connection_history import connected_user
 from validation import Login
 
 bp = func.Blueprint()
@@ -40,20 +41,21 @@ def login(db, req):
     payload, cookie = new_session(db, user)
     maintenance(db)
     audit(db, user, "Inicio de sesión")
+    connected_user.set(user["id"])
     return json_response(payload, headers={"Set-Cookie": cookie})
 
 
 @bp.route(route="session", methods=["GET"])
 @endpoint
 def current_session(db, req):
-    user = session(db, req)
+    user = session(db, req, track_activity=False)
     return {"user": public_user(user), "csrf": csrf_for(token_from(req))}
 
 
 @bp.route(route="auth/logout", methods=["POST"])
 @endpoint
 def logout(db, req):
-    user = session(db, req)
+    user = session(db, req, track_activity=False)
     execute(db, "DELETE FROM sesiones WHERE hash_token=:hash", hash=digest(token_from(req)))
     audit(db, user, "Cierre de sesión")
     return json_response({"ok": True}, headers={"Set-Cookie": cookie_header("", clear=True)})

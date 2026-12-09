@@ -16,6 +16,13 @@ import {
   Badge,
   labels,
 } from "../components/ui";
+const connectionDate = new Intl.DateTimeFormat("es-PE", {
+  dateStyle: "short",
+  timeStyle: "short",
+  hourCycle: "h23",
+  timeZone: "America/Lima",
+});
+
 export default function Admin() {
   const [params, setParams] = useSearchParams();
   const tab = ["users", "organizations", "catalog"].includes(params.get("tab"))
@@ -313,6 +320,7 @@ export default function Admin() {
                       <th className="catalog-number">Precio piso (USD)</th>
                     </>
                   )}
+                  {tab === "users" && <th>Última conexión</th>}
                   <th>Estado</th>
                   <th />
                 </tr>
@@ -320,7 +328,9 @@ export default function Admin() {
               <tbody>
                 {!filtered.length && (
                   <tr>
-                    <td colSpan={tab === "catalog" ? 10 : 5}>
+                    <td
+                      colSpan={tab === "catalog" ? 10 : tab === "users" ? 6 : 5}
+                    >
                       No hay registros con estos filtros.
                     </td>
                   </tr>
@@ -369,6 +379,19 @@ export default function Admin() {
                             : formatMoney(x.floor_price)}
                         </td>
                       </>
+                    )}
+                    {tab === "users" && (
+                      <td>
+                        {x.last_connected_at ? (
+                          <time dateTime={x.last_connected_at}>
+                            {connectionDate.format(
+                              new Date(x.last_connected_at),
+                            )}
+                          </time>
+                        ) : (
+                          "Sin registro"
+                        )}
+                      </td>
                     )}
                     <td>
                       <Badge state={x.active ? "OK" : "CANCELLED"}>

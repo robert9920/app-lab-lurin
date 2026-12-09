@@ -7,6 +7,9 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO lab_runtime;
 GRANT INSERT, UPDATE, DELETE ON empresas,usuarios,catalogo_ensayos,
  solicitudes,muestras,ensayos_muestra,sesiones,limites_intentos TO lab_runtime;
 GRANT INSERT, DELETE ON fotos TO lab_runtime;
+GRANT INSERT ON conexiones_usuarios, borradores_eliminados TO lab_runtime;
+GRANT UPDATE (ultima_conexion_en) ON conexiones_usuarios TO lab_runtime;
+GRANT UPDATE (fotos_pendientes, ultimo_intento_en) ON borradores_eliminados TO lab_runtime;
 GRANT INSERT ON informes,actividad TO lab_runtime;
 GRANT UPDATE ON reglas_cotizacion TO lab_runtime;
 GRANT INSERT ON cotizaciones,revisiones_cotizacion TO lab_runtime;

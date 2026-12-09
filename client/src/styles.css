@@ -1891,30 +1891,30 @@ dd {
   font-size: var(--text-small);
   vertical-align: bottom;
 }
-.sample-matrix th:first-child,
-.sample-matrix td:first-child {
+.sample-matrix thead th:first-child,
+.sample-matrix tbody td:first-child {
   min-width: 44px;
   width: 44px;
   left: 0;
 }
-.sample-matrix th:nth-child(2),
-.sample-matrix td:nth-child(2) {
+.sample-matrix thead th:nth-child(2),
+.sample-matrix tbody td:nth-child(2) {
   min-width: 150px;
   width: 150px;
   left: 44px;
 }
-.sample-matrix th:nth-child(3),
-.sample-matrix td:nth-child(3) {
+.sample-matrix thead th:nth-child(3),
+.sample-matrix tbody td:nth-child(3) {
   min-width: 130px;
   width: 130px;
   left: 194px;
 }
-.sample-matrix td:nth-child(-n + 3) {
+.sample-matrix tbody td:nth-child(-n + 3) {
   position: sticky;
   z-index: 2;
   background: white;
 }
-.sample-matrix th:nth-child(-n + 3) {
+.sample-matrix thead th:nth-child(-n + 3) {
   position: sticky;
   z-index: 4;
   background: #faf4f5;
@@ -1957,12 +1957,9 @@ dd {
   margin: 0 auto 8px;
   line-height: 1.2;
 }
-.sample-matrix tfoot td {
+.sample-matrix tfoot :is(th, td) {
   background: #faf4f5;
   font-weight: 600;
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
 }
 .cell-error {
   color: #ac1930;
@@ -2187,13 +2184,13 @@ dd {
 .request-form .sample-matrix {
   max-height: calc(100vh - 470px);
 }
-.sample-matrix th:nth-last-child(2),
-.sample-matrix td:nth-last-child(2) {
+.sample-matrix thead th:nth-last-child(2),
+.sample-matrix tbody td:nth-last-child(2) {
   width: 210px;
   min-width: 210px;
 }
-.sample-matrix th:last-child,
-.sample-matrix td:last-child {
+.sample-matrix thead th:last-child,
+.sample-matrix tbody td:last-child {
   width: 95px;
   min-width: 95px;
 }
@@ -2569,7 +2566,7 @@ dd {
   color: #68768c;
   font-size: var(--text-small);
 }
-.sample-matrix th:nth-child(-n + 3) {
+.sample-matrix thead th:nth-child(-n + 3) {
   background: #fce8eb;
 }
 .results-panel > .pager {
@@ -3108,7 +3105,7 @@ fieldset.request-form {
   .steps.request-steps span {
     flex-shrink: 0;
   }
-  .request-form .sample-matrix :is(td, th):nth-child(-n + 3) {
+  .request-form .sample-matrix :is(tbody td, thead th):nth-child(-n + 3) {
     position: static;
   }
   .request-form .sample-matrix thead th:nth-child(-n + 3) {

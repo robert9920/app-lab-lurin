@@ -64,6 +64,46 @@
     "is_identity": "NO"
   },
   {
+    "table_name": "borradores_eliminados",
+    "column_name": "id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "borradores_eliminados",
+    "column_name": "autor_id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "borradores_eliminados",
+    "column_name": "eliminado_en",
+    "data_type": "timestamp with time zone",
+    "is_nullable": "NO",
+    "column_default": "clock_timestamp()",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "borradores_eliminados",
+    "column_name": "fotos_pendientes",
+    "data_type": "boolean",
+    "is_nullable": "NO",
+    "column_default": "true",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "borradores_eliminados",
+    "column_name": "ultimo_intento_en",
+    "data_type": "timestamp with time zone",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
     "table_name": "catalogo_ensayos",
     "column_name": "id",
     "data_type": "uuid",
@@ -156,6 +196,22 @@
     "column_name": "codigo_servicio",
     "data_type": "text",
     "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "conexiones_usuarios",
+    "column_name": "usuario_id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "conexiones_usuarios",
+    "column_name": "ultima_conexion_en",
+    "data_type": "timestamp with time zone",
+    "is_nullable": "NO",
     "column_default": null,
     "is_identity": "NO"
   },

@@ -1,4 +1,4 @@
-"""Exporta contratos, diccionario y ERD desde el esquema 12 instalado (solo lectura)."""
+"""Exporta contratos, diccionario y ERD desde el esquema 13 instalado (solo lectura)."""
 
 import json
 import os
@@ -258,6 +258,17 @@ OVERRIDES[("ensayos_muestra", "observaciones")] = (
 )
 
 
+PURPOSE["conexiones_usuarios"] = "Última conexión persistente por usuario, visible en Administración."
+PURPOSE["borradores_eliminados"] = "Registro mínimo del retiro y estado de limpieza de fotos."
+OVERRIDES.update({
+    ("conexiones_usuarios", "usuario_id"): "Cuenta a la que pertenece el dato de conexión.",
+    ("conexiones_usuarios", "ultima_conexion_en"): "Instante de la última consulta, acción o autenticación completada.",
+    ("borradores_eliminados", "id"): "UUID retirado que se conserva para impedir la recreación del borrador.",
+    ("borradores_eliminados", "autor_id"): "Autor que podía retirar el borrador.",
+    ("borradores_eliminados", "eliminado_en"): "Fecha de eliminación del borrador en PostgreSQL.",
+    ("borradores_eliminados", "fotos_pendientes"): "La carpeta de fotos todavía debe limpiarse.",
+    ("borradores_eliminados", "ultimo_intento_en"): "Fecha del último intento de limpieza. NULL indica un retiro aún sin procesar.",
+})
 PURPOSE["fotos"]="Fotografías privadas de una solicitud o una operación de recepción."
 MEANINGS.update({"fecha_muestreo":"Fecha local de muestreo en Lima.", "hora_muestreo":"Hora local opcional, requiere fecha.",
     "posicion":"Orden de declaración de la muestra.", "columnas_ensayos":"UUID de ensayos en el orden de columnas elegido, incluso sin marcas.",
@@ -270,10 +281,10 @@ def inspect_schema():
             rows(db, "SELECT max(version) version FROM migraciones_esquema")[0][
                 "version"
             ]
-            != 12
+            != 13
         ):
             raise RuntimeError(
-                "El exportador requiere esquema 12 instalado en una base ficticia."
+                "El exportador requiere esquema 13 instalado en una base ficticia."
             )
         columns = rows(
             db,
@@ -296,7 +307,7 @@ def inspect_schema():
         )
     if {c["table_name"] for c in columns} != set(PURPOSE):
         raise RuntimeError(
-            "El exportador requiere exclusivamente las 15 tablas del esquema 12"
+            "El exportador requiere exclusivamente las 17 tablas del esquema 13"
         )
     return columns, foreign, primary
 
@@ -304,7 +315,7 @@ def inspect_schema():
 def export_erd(columns, foreign, primary):
     lines = [
         "---",
-        "title: Laboratorio Lara Consulting · PostgreSQL v11",
+        "title: Laboratorio Lara Consulting · PostgreSQL v13",
         "config:",
         "  theme: neutral",
         "---",
@@ -431,7 +442,7 @@ def export_openapi():
         "openapi": "3.1.0",
         "info": {
             "title": "Laboratorio Lara Consulting",
-            "version": "12.0.0",
+            "version": "13.0.0",
             "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. "
             "ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. "
             "En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. "
@@ -637,10 +648,11 @@ def export_openapi():
     spec["components"]["schemas"]["RequestEdit"] = strict_edit
     for fn in app.get_functions():
         trigger = next(
-            b
-            for b in json.loads(fn.get_function_json())["bindings"]
-            if b["type"] == "httpTrigger"
+            (b for b in json.loads(fn.get_function_json())["bindings"] if b["type"] == "httpTrigger"),
+            None,
         )
+        if trigger is None:
+            continue
         route = re.sub(r"{(\w+):\w+}", r"{\1}", trigger["route"])
         for method in trigger["methods"]:
             method = method.lower()
@@ -714,7 +726,7 @@ def export_openapi():
                             "schema": {"type": "string"},
                         }
                     )
-                model = models.get(route)
+                model = v.Version if (route, method) == ("requests/{rid}", "delete") else models.get(route)
                 if model:
                     schema = model.model_json_schema(
                         ref_template="#/components/schemas/{model}"
@@ -983,6 +995,7 @@ def export_openapi():
                                     },
                                     "undefined_samples": {"type": "integer"},
                                     "unapproved_count": {"type": "integer"},
+                                    "can_delete_draft": {"type": "boolean"},
                                     "can_edit": {
                                         "type": "boolean",
                                         "description": "Autor CLIENT antes de aprobación; declaración recibida protegida.",
@@ -1183,10 +1196,31 @@ def export_openapi():
             "type": ["string", "null"],
             "format": "date",
         }
+    draft_delete = spec["paths"]["/requests/{rid}"]["delete"]
+    draft_delete["description"] = (
+        "El autor elimina definitivamente un borrador con su versión actual. "
+        "Un reintento del autor devuelve el mismo resultado. La limpieza de fotos se procesa por separado."
+    )
+    draft_delete["responses"]["200"]["content"] = {"application/json": {"schema": {
+        "type": "object", "required": ["deleted"], "properties": {"deleted": {"const": True}}
+    }}}
+    admin_data = spec["paths"]["/management/data"]["get"]
+    admin_data["description"] = "Requiere ADMIN. Última autenticación, consulta o acción completada por usuario."
+    admin_data["responses"]["200"]["content"] = {"application/json": {"schema": {
+        "type": "object", "properties": {
+            "users": {"type": "array", "items": {"type": "object", "properties": {
+                "id": {"type": "string", "format": "uuid"},
+                "last_connected_at": {"type": ["string", "null"], "format": "date-time"}
+            }}},
+            "organizations": {"type": "array", "items": {"type": "object"}},
+            "catalog": {"type": "array", "items": {"type": "object"}}
+        }
+    }}}
     quote_history = spec["paths"]["/quotes"]["get"]
     quote_history["description"] = (
         "Una fila por cotización, con la última revisión que cumple los filtros. "
-        "Generación se basa en el timestamp grabado, con días inclusivos de Lima."
+        "El filtro de generación usa el instante grabado, con días inclusivos de Lima. "
+        "Cada fila devuelve issue_date y valid_until de la revisión guardada."
     )
     options = spec["paths"]["/quotes/filter-options"]["get"]
     options["description"] = "Nombres de Cliente y Atención de todas las revisiones emitidas. El id devuelto se usa en el filtro correspondiente."

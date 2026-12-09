@@ -240,7 +240,7 @@ def test_quote_history_filters_latest_matching_in_lima(db, quoter, users):
         post(quoter, "issue_quote", issue_payload(data, get_json(post(quoter, "calculate_quote", data))))
     )
     data.update(quote_id=first["quote_id"], previous_revision=1)
-    data["header"].update(contact="Luis Vera")
+    data["header"].update(contact="Luis Vera", valid_until="2027-01-10")
     second = get_json(
         post(quoter, "issue_quote", issue_payload(data, get_json(post(quoter, "calculate_quote", data))))
     )
@@ -266,13 +266,12 @@ def test_quote_history_filters_latest_matching_in_lima(db, quoter, users):
     ana = options("contact", "Pérez")["items"][0]
     assert client["name"] == "Cliente, Ejemplo" and ana["name"] == "Ana Pérez"
     assert options("customer")["total"] == 1
-    assert listing()[0]["document_id"] == second["id"]
-    assert (
-        listing(customer=client["id"], contact=ana["id"], created_from="2026-12-04", created_to="2026-12-04")[
-            0
-        ]["document_id"]
-        == first["id"]
-    )
+    latest = listing()[0]
+    assert latest["document_id"] == second["id"] and latest["valid_until"] == "2027-01-10"
+    earlier = listing(
+        customer=client["id"], contact=ana["id"], created_from="2026-12-04", created_to="2026-12-04"
+    )[0]
+    assert earlier["document_id"] == first["id"] and earlier["valid_until"] == "2026-12-19"
     assert listing(contact=ana["id"], created_from="2026-12-05") == []
     assert listing(created_from="2026-12-05")[0]["document_id"] == second["id"]
     assert (

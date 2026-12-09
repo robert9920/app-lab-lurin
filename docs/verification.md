@@ -1,4 +1,12 @@
-# Verificación del esquema 12
+# Verificación del esquema 13
+
+La instalación limpia y la migración SQL 11 se validaron en bases ficticias. Se conservaron las solicitudes y muestras existentes. Para la conexión histórica se comprobó que el servidor eligiera el instante más reciente entre sesión e inicio de sesión.
+
+Pasaron 111 pruebas del backend y 21 del frontend, Ruff, ESLint y la compilación de Vite. Se comprobó la eliminación con fotos, la recuperación de una falla de limpieza y la protección del historial activo. Se simularon peticiones concurrentes de autoguardado y envío con conexiones separadas a PostgreSQL.
+
+En Chrome se verificaron los conteos al desplazar la matriz a 1500 y 390 píxeles, la confirmación de borrado y la última conexión a las 20:30 de Lima. Azure Functions Core Tools registró el temporizador localmente. Queda validar su ejecución con la identidad administrada de la Function App después de publicar.
+
+## Verificación anterior del esquema 12
 
 La instalación limpia y SQL 10 se comprobaron en bases ficticias locales. La migración conservó el número de muestras. Las pruebas comprobaron códigos largos entre puntos distintos, duplicados sin calicata, intercambio de claves, retiros con historial y bloqueo por permisos, versión o estado.
 

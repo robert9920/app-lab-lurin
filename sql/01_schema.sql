@@ -181,6 +181,56 @@ CREATE TABLE fotos (
 );
 CREATE INDEX fotos_solicitud ON fotos(solicitud_id);
 CREATE UNIQUE INDEX foto_por_destino ON fotos(solicitud_id,coalesce(operacion,'00000000-0000-0000-0000-000000000000'),coalesce(muestra_id,'00000000-0000-0000-0000-000000000000'));
-INSERT INTO migraciones_esquema(version) VALUES(12);
+CREATE TABLE conexiones_usuarios (
+ usuario_id uuid PRIMARY KEY REFERENCES usuarios ON DELETE CASCADE,
+ ultima_conexion_en timestamptz NOT NULL
+);
+
+CREATE TABLE borradores_eliminados (
+ id uuid PRIMARY KEY,
+ autor_id uuid NOT NULL REFERENCES usuarios,
+ eliminado_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+ fotos_pendientes boolean NOT NULL DEFAULT true,
+ ultimo_intento_en timestamptz
+);
+CREATE INDEX borradores_limpieza_pendiente
+ ON borradores_eliminados (ultimo_intento_en NULLS FIRST, eliminado_en, id)
+ WHERE fotos_pendientes;
+
+ALTER TABLE muestras
+ DROP CONSTRAINT muestras_solicitud_id_fkey,
+ ADD CONSTRAINT muestras_solicitud_id_fkey FOREIGN KEY(solicitud_id) REFERENCES solicitudes ON DELETE CASCADE;
+ALTER TABLE fotos
+ DROP CONSTRAINT fotos_solicitud_id_fkey,
+ ADD CONSTRAINT fotos_solicitud_id_fkey FOREIGN KEY(solicitud_id) REFERENCES solicitudes ON DELETE CASCADE;
+ALTER TABLE actividad
+ DROP CONSTRAINT actividad_solicitud_id_fkey,
+ ADD CONSTRAINT actividad_solicitud_id_fkey FOREIGN KEY(solicitud_id) REFERENCES solicitudes ON DELETE CASCADE;
+
+CREATE FUNCTION registrar_borrador_eliminado() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF OLD.estado_solicitud <> 'DRAFT' OR OLD.estado_general <> 'CREATED' THEN
+  RAISE EXCEPTION 'Solo se pueden eliminar solicitudes en borrador' USING ERRCODE = '23514';
+ END IF;
+ INSERT INTO borradores_eliminados (id, autor_id) VALUES (OLD.id, OLD.creado_por);
+ RETURN OLD;
+END $$;
+
+CREATE TRIGGER solicitudes_solo_eliminar_borradores
+ BEFORE DELETE ON solicitudes FOR EACH ROW EXECUTE FUNCTION registrar_borrador_eliminado();
+
+CREATE OR REPLACE FUNCTION historial_inmutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ -- El padre ya no existe durante el borrado de actividad por la FK en cascada.
+ IF TG_OP = 'DELETE' AND TG_TABLE_NAME = 'actividad' THEN
+  IF OLD.solicitud_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM borradores_eliminados WHERE id = OLD.solicitud_id)
+    AND NOT EXISTS (SELECT 1 FROM solicitudes WHERE id = OLD.solicitud_id) THEN
+   RETURN OLD;
+  END IF;
+ END IF;
+ RAISE EXCEPTION 'El historial es inmutable';
+END $$;
+INSERT INTO migraciones_esquema(version) VALUES(13);
 COMMIT;
 

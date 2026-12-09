@@ -1,5 +1,17 @@
 # Publicación en Azure desde VS Code
 
+## Actualizar del esquema 12 al 13
+
+1. Respalda la base y confirma que es lab_lc en Azure o lab_lc_v3 en local. En versión 12, ejecuta solo [SQL 11](../sql/11_borradores_ultima_conexion.sql) como propietario. Confirma que la consulta de migraciones devuelve 13.
+2. Publica api en Functions y después client en App Service. La limpieza de fotos usa el almacenamiento anfitrión ya configurado y el contenedor privado que usa la aplicación. Comprueba que Functions registra cleanup_draft_photos y que su identidad puede listar y eliminar fotos en ese contenedor. Storage Blob Data Contributor ya concede estas operaciones.
+3. En el portal elimina un borrador de prueba con foto y verifica que se retire del listado. Comprueba que las fotos del UUID se eliminen del contenedor tras ejecutar la limpieza y que Administración muestre la hora de la actividad reciente. Para diagnosticar un reintento, revisa los registros de cleanup_draft_photos.
+
+### Si «Emitir PDF» está deshabilitado
+
+En Cotizaciones → Reglas confirma el prefijo y el último correlativo. Marca «Jefatura confirmó el prefijo y el último número emitido» y guarda. Regresa a la cotización y pulsa Calcular después de completar los campos que falten. Si el cálculo exige una excepción de precio, confírmala e indica el motivo.
+
+El backend lee la plantilla después de pulsar «Emitir PDF». Si devuelve «La plantilla PDF de cotización no está disponible», comprueba que la raíz desplegada desde api contenga data/quote-template.pdf y vuelve a publicar esa carpeta. El Word fuente se utiliza para generar el PDF sanitizado que ya va en api.
+
 ## Actualizar del esquema 11 al 12
 
 1. Respalda PostgreSQL. Confirma en pgAdmin que la conexión apunta a `lab_lc` para Azure o a `lab_lc_v3` en local y que la versión es 11.
@@ -35,7 +47,7 @@ En local aplica el mismo SQL a **lab_lc_v3** si está en versión 10, instala la
 
 No se requiere un recurso nuevo. Añadir al presupuesto de PostgreSQL un pool de contadores de hasta dos conexiones por proceso de Functions, además de las cinco conexiones del pool normal. El cupo de IP del proxy se aplica por instancia. Si se debe revertir, preservar los PDF y las emisiones registradas desde el corte y restaurar la base y paquetes compatibles con la política de recuperación.
 
-Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 12), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–10 son actualizaciones para bases existentes.
+Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 13), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–11 son actualizaciones para bases existentes.
 
 ## Antecedente: esquema 8 → 9 sin eliminar datos
 

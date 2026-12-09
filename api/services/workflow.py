@@ -286,6 +286,9 @@ def detail(db, user, rid):
         and r["request_status"] == "CREATED"
         and (client_request(user, r) or "MANAGER" in user["roles"])
     )
+    r["can_delete_draft"] = (
+        client_request(user, r) and r["status"] == "DRAFT" and r["request_status"] == "CREATED"
+    )
     r["can_edit"] = (
         r["request_status"] == "CREATED"
         and client_request(user, r)
@@ -451,10 +454,37 @@ def organization_for(db, user):
     return org
 
 
+def lock_draft_id(db, rid):
+    # Serialize retried creates and deletes of the same client-generated UUID.
+    execute(db, "SELECT pg_advisory_xact_lock(hashtextextended(:k,0))", k=str(rid))
+
+
+def deleted_draft(db, rid):
+    return one(db, "SELECT autor_id FROM borradores_eliminados WHERE id=:id", id=rid)
+
+
+def delete_draft(db, user, rid, version):
+    require_role(user, "CLIENT")
+    lock_draft_id(db, rid)
+    prior = deleted_draft(db, rid)
+    if prior:
+        if prior["actor_id"] != user["id"]:
+            raise AppError(404, "Solicitud no encontrada.")
+        return
+    request = request_access(db, user, rid, version)
+    if not client_request(user, request):
+        raise AppError(404, "Solicitud no encontrada.")
+    if request["status"] != "DRAFT" or request["request_status"] != "CREATED":
+        raise AppError(409, "Solo se pueden eliminar solicitudes en borrador.")
+    execute(db, "DELETE FROM solicitudes WHERE id=:id", id=rid)
+
+
 def create_request(db, user, data):
     require_role(user, "CLIENT")
     if data.draft_key:
-        execute(db, "SELECT pg_advisory_xact_lock(hashtextextended(:k,0))", k=str(data.draft_key))
+        lock_draft_id(db, data.draft_key)
+        if deleted_draft(db, data.draft_key):
+            raise AppError(409, "Este borrador ya fue eliminado.")
         prior = one(
             db, "SELECT id,creado_por,estado_solicitud FROM solicitudes WHERE id=:id", id=data.draft_key
         )

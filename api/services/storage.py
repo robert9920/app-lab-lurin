@@ -1,7 +1,9 @@
 import os
 from functools import lru_cache
+from itertools import islice
 from pathlib import PurePosixPath
 
+from azure.core.exceptions import ResourceNotFoundError
 from azure.identity import DefaultAzureCredential
 from azure.storage.blob import BlobServiceClient, ContentSettings
 
@@ -44,3 +46,29 @@ def get(key):
     if settings()["storage_mode"] == "azure":
         return container().download_blob(key).readall()
     return local_path(key).read_bytes()
+
+
+def delete_draft_photos(draft_id, limit=100):
+    """Remove a bounded batch from the draft's declaration folder, including replaced photos."""
+    prefix = f"fotos/solicitud/{draft_id}/"
+    if settings()["storage_mode"] == "azure":
+        client = container()
+        names = list(
+            islice(client.list_blob_names(name_starts_with=prefix, results_per_page=limit), limit + 1)
+        )
+        for name in names[:limit]:
+            try:
+                client.delete_blob(name, delete_snapshots="include")
+            except ResourceNotFoundError:
+                continue
+        return len(names) <= limit
+    folder = local_path(prefix)
+    if not folder.exists():
+        return True
+    files = list(islice(folder.iterdir(), limit + 1))
+    for file in files[:limit]:
+        file.unlink(missing_ok=True)
+    if len(files) <= limit:
+        folder.rmdir()
+        return True
+    return False

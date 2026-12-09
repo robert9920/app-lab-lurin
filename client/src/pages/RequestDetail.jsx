@@ -1,10 +1,16 @@
 import { PhotoGallery } from "../components/RequestPhotos";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { useState, useEffect } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { api, messageOf, download, fetchPdf } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { safeReturn } from "../services/navigation";
+import { forgetDraft } from "../services/editorSession";
 import {
   PageHead,
   Loading,
@@ -22,6 +28,7 @@ import ReceptionForm from "../components/ReceptionForm";
 import WorkPanel from "../components/WorkPanel";
 import ReportUpload from "../components/ReportUpload";
 export default function RequestDetail() {
+  const navigate = useNavigate();
   const { id } = useParams(),
     { user } = useAuth(),
     [params, setParams] = useSearchParams();
@@ -72,6 +79,28 @@ export default function RequestDetail() {
       });
       setR(data);
       setReason("");
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteDraft() {
+    if (
+      busy ||
+      !window.confirm(
+        "¿Eliminar definitivamente este borrador con sus muestras, ensayos y fotos?",
+      )
+    )
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.delete("/requests/" + id, { data: { version: r.version } });
+      forgetDraft(id);
+      navigate(back.startsWith("/requests") ? back : "/requests", {
+        replace: true,
+      });
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -282,6 +311,11 @@ export default function RequestDetail() {
                           Enviar al laboratorio
                         </Button>
                       )}
+                    {r.can_delete_draft && (
+                      <Button disabled={busy} onClick={deleteDraft}>
+                        Eliminar borrador
+                      </Button>
+                    )}
                     {r.can_cancel && (
                       <>
                         <Field label="Motivo de cancelación">

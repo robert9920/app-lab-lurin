@@ -20,3 +20,12 @@ export function getEditor(user, route) {
 export function forgetEditor(editor) {
   if (editors.get(editor.route) === editor) editors.delete(editor.route);
 }
+
+export function forgetDraft(rid) {
+  for (const editor of editors.values()) {
+    if (editor.route === rid || editor.rid === rid) {
+      editor.closed = true;
+      forgetEditor(editor);
+    }
+  }
+}

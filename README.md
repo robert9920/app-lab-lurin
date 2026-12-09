@@ -1,10 +1,16 @@
-# Laboratorio Lara Consulting · esquema 12
+# Laboratorio Lara Consulting · esquema 13
 
 Aplicación de solicitudes, recepción, ensayos, informes y cotizaciones. React JavaScript, Vite y Tailwind CSS en `client`. Python 3.12 y Azure Functions HTTP en `api`. PostgreSQL como persistencia real. Interfaz en español y fechas de Lima.
 
+## Borradores y última conexión · esquema 13
+
+Desde la versión 12, aplica [SQL 11](sql/11_borradores_ultima_conexion.sql). En la ficha de un borrador guardado, su autor puede eliminarlo definitivamente después de confirmar. El registro mínimo del retiro impide el regreso del borrador por un reintento. La limpieza recorre su carpeta privada de fotos cada cinco minutos mientras el backend funciona.
+
+Administración → Usuarios muestra la última conexión en hora de Lima. Se registran autenticaciones exitosas, consultas y acciones completadas. El instante queda disponible tras cerrar sesión. Las cuentas sin evidencia previa muestran «Sin registro».
+
 ## Cotizaciones y muestras · esquema 12
 
-Desde la versión 11 aplica [SQL 10](sql/10_mejoras_muestras.sql). Cotizaciones muestra la revisión más reciente que cumple los filtros, con la fecha de generación según Lima. Usa los selectores Cliente y Persona de contacto, cuyo nombre sale del campo Atención.
+Desde la versión 11 aplica [SQL 10](sql/10_mejoras_muestras.sql). Cotizaciones muestra la emisión y la vigencia de la revisión más reciente que cumple los filtros. El rango de generación se aplica en hora de Lima. Usa los selectores Cliente y Persona de contacto, cuyo nombre sale del campo Atención.
 
 El código de muestra es único dentro de una solicitud y una calicata o sondaje. Una calicata vacía cuenta como un punto distinto. El autor puede retirar un ensayo pendiente o rechazado sin trabajo registrado de una solicitud abierta. El historial conserva el motivo de rechazo si existía. Las cotizaciones nuevas usan el bloque de firmas alineado.
 
@@ -20,7 +26,7 @@ Jefatura puede seleccionar varios ensayos y aplicar una decisión común antes d
 
 ## Cambios y compatibilidad
 
-Producción conserva la base **lab_lc** y local **lab_lc_v3**. El esquema **12** contiene quince tablas. Los nombres JSON existentes se conservan mediante `api/schema_names.py`. El proyecto es un código de texto en `solicitudes.proyecto_id`, sin FK entre bases. `empresa_id` conserva la empresa de la solicitud aunque después se cambie la empresa del autor.
+Producción conserva la base **lab_lc** y local **lab_lc_v3**. El esquema **13** contiene diecisiete tablas. Los nombres JSON existentes se conservan mediante `api/schema_names.py`. El proyecto es un código de texto en `solicitudes.proyecto_id`, sin FK entre bases. `empresa_id` conserva la empresa de la solicitud aunque después se cambie la empresa del autor.
 
 El acceso sigue usando contraseña Argon2id, sesiones opacas y CSRF. El administrador crea usuarios y restablece contraseñas; no se envían correos ni enlaces. Sin MFA, invitaciones ni FERNET_KEY. Fernet cifraba secretos de funciones retiradas y nunca intervino en el hash de contraseñas. No se puede recuperar una contraseña del hash.
 
@@ -50,7 +56,7 @@ La API devuelve `429` con `Retry-After` expresado en segundos. Los contadores de
 
 ### Actualizar el esquema de 9 a 10
 
-Respalda base y archivos privados. Con la API detenida y la base en versión **9**, ejecuta solo [SQL 08](sql/08_cotizaciones.sql) como propietario. La migración conserva registros y correlativos. Verifica versión **10**, configura las cuentas bancarias en el backend y publica **api** y **client** desde VS Code. Para instalaciones nuevas, SQL01 instala directamente el esquema 12. No volver a ejecutar SQL06, que reinicia datos operativos. [Guía de publicación](docs/deployment.md)
+Respalda base y archivos privados. Con la API detenida y la base en versión **9**, ejecuta solo [SQL 08](sql/08_cotizaciones.sql) como propietario. La migración conserva registros y correlativos. Verifica versión **10**, configura las cuentas bancarias en el backend y publica **api** y **client** desde VS Code. Para instalaciones nuevas, SQL01 instala directamente el esquema 13. No volver a ejecutar SQL06, que reinicia datos operativos. [Guía de publicación](docs/deployment.md)
 
 ## Antecedente: actualizar esquema 8 a 9
 
@@ -83,7 +89,7 @@ La actualización **conserva todos los datos y correlativos**. Azure sigue usand
 5. Publicar **api** y **client** coordinadamente; conservar variables, origen, proxy, TLS, identidad Blob y comandos de inicio. **No se necesitan nuevas variables ni servicios Azure.** No mezclar paquetes anteriores con esquema 8. No ejecutar SQL01, demo ni SQL06 otra vez sobre esta instalación.
 6. Comprobar login conservado, precios, nueva solicitud sin título, coordenadas por muestra, selección de ensayos, aprobación, recepción e informe. Para revertir, restaurar conjuntamente base y paquetes anteriores.
 
-`python manage.py migrate` instala una base vacía o reconoce el esquema 12. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
+`python manage.py migrate` instala una base vacía o reconoce el esquema 13. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
 
 ## Catálogo y estimaciones económicas
 
@@ -109,7 +115,7 @@ Requisitos: Anaconda/Miniconda, PostgreSQL en ejecución, Python 3.12, Node.js 2
 
 ### Base vacía
 
-En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 12. **No ejecutar 05–10 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
+En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 13. **No ejecutar 05–11 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
 
 ### Ventana 1: backend
 
@@ -145,7 +151,7 @@ python manage.py bootstrap
 func start
 ```
 
-`migrate` instala una base vacía o reconoce el esquema 12. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
+`migrate` instala una base vacía o reconoce el esquema 13. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
 
 ### Ventana 2: frontend
 
@@ -281,7 +287,7 @@ npm test
 npm run build
 ```
 
-Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 12, por ejemplo lab_lc_v12_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
+Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 13, por ejemplo lab_lc_v13_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
 
 `scripts/verify_schema9.py` verifica instalación limpia y migración8→9 sin pérdida de registros usando únicamente lab_lc_v9_clean_test y lab_lc_v9_migration_test, vacías y locales. Configurar TEST_CLEAN_DATABASE_URL y TEST_MIGRATION_DATABASE_URL privados. Comprueba columnas, todos los registros, correlativos, versión y triggers, y rechaza repetir la migración.
 
@@ -661,6 +667,27 @@ Emisiones inmutables con cálculo, condiciones y referencia al PDF privado.
 | `tamano_bytes` | `integer` | Sí | `Sin valor; debe suministrarse` | — | Tamaño del PDF en bytes, entre 1 y 20 MiB. |
 | `emitido_por` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Cuenta autenticada responsable de la emisión. |
 | `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
+
+### conexiones_usuarios
+
+Última conexión persistente por usuario, visible en Administración.
+
+| Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
+|---|---|---|---|---|---|
+| `usuario_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | PK; usuarios.id | Cuenta a la que pertenece el dato de conexión. |
+| `ultima_conexion_en` | `timestamptz` | Sí | `Sin valor; debe suministrarse` | — | Instante de la última consulta, acción o autenticación completada. |
+
+### borradores_eliminados
+
+Registro mínimo del retiro y estado de limpieza de fotos.
+
+| Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Sí | `Sin valor; debe suministrarse` | PK | UUID retirado que se conserva para impedir la recreación del borrador. |
+| `autor_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Autor que podía retirar el borrador. |
+| `eliminado_en` | `timestamptz` | Sí | `clock_timestamp()` | — | Fecha de eliminación del borrador en PostgreSQL. |
+| `fotos_pendientes` | `boolean` | Sí | `true` | — | La carpeta de fotos todavía debe limpiarse. |
+| `ultimo_intento_en` | `timestamptz` | No | `NULL` | — | Fecha del último intento de limpieza. NULL indica un retiro aún sin procesar. |
 
 ### fotos
 

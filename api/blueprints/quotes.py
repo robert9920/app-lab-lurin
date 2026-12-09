@@ -53,6 +53,7 @@ def quote_history(db, req):
         v.creado_en,v.datos->'calculation'->'header'->>'customer' customer,
         v.datos->'calculation'->'header'->>'contact' contact,
         v.datos->'calculation'->'header'->>'issue_date' issue_date,
+        v.datos->'calculation'->>'valid_until' valid_until,
         v.datos->'calculation'->>'total' total,v.datos->>'issuer_name' issuer_name""",
         """FROM cotizaciones q LEFT JOIN solicitudes r ON r.id=q.solicitud_id
         JOIN LATERAL (SELECT v.* FROM revisiones_cotizacion v WHERE v.cotizacion_id=q.id AND """
