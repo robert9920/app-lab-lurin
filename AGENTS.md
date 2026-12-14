@@ -1,4 +1,8 @@
-# Guía de desarrollo · Laboratorio Lara Consulting · esquema 13
+# Guía de desarrollo · Laboratorio Lara Consulting · esquema 14
+
+## Esquema 14
+
+SQL12 actualiza 13→14 sin pérdida de datos. Solo la última revisión de una cotización puede editarse en su lugar: conserva número, código, emisor y fecha de creación, y reemplaza datos y PDF (el anterior se elimina tras confirmar la transacción). Ninguna revisión se elimina. El trigger `revisiones_cotizacion_protegidas` lo impone en PostgreSQL; `lab_runtime` solo tiene UPDATE sobre las columnas de contenido. La edición exige el sha256 vigente e idempotencia. La lista de Cotizaciones muestra el Cotizador (creado_por). Pruebas de esquema 14 en lab_lc_v14_unit_test y lab_lc_v14_migration_test.
 
 ## Esquema 13
 

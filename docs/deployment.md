@@ -1,5 +1,22 @@
 # Publicación en Azure desde VS Code
 
+## Actualizar del esquema 13 al 14 (edición de revisiones de cotización)
+
+Esta entrega **sí cambia el esquema**. Ejecuta el SQL antes de publicar: la api nueva necesita el trigger y el permiso nuevos para editar revisiones.
+
+1. Respalda PostgreSQL (copia del servidor flexible o `pg_dump`).
+2. Verifica el destino con `SELECT current_database(), max(version) FROM migraciones_esquema;`: debe ser **lab_lc** y **13**.
+3. Ejecuta [SQL 12](../sql/12_edicion_cotizaciones.sql) completo como **propietario** del esquema (pgAdmin con la consulta completa, o `psql -v ON_ERROR_STOP=1 -f sql/12_edicion_cotizaciones.sql`).
+   - Una sola transacción. Comprueba la versión 13; si no coincide, no cambia nada.
+   - Sustituye el trigger `revisiones_cotizacion_inmutables` por `revisiones_cotizacion_protegidas`: ninguna revisión se elimina y solo la última admite cambios de contenido.
+   - Si existe `lab_runtime`, le concede UPDATE solo sobre `datos, clave_idempotencia, huella_peticion, clave_archivo, sha256, tamano_bytes`.
+   - Registra la versión 14. No modifica datos existentes.
+4. Confirma que la consulta del paso 2 devuelve **14**.
+5. Publica **api** en Functions y después **client** en App Service. No hay variables ni recursos nuevos. La identidad de Functions debe poder eliminar blobs en el contenedor privado para retirar el PDF reemplazado; Storage Blob Data Contributor ya lo permite.
+6. Prueba en el portal: edita la última revisión de una cotización de prueba, cambia el cliente y añade un ensayo, guarda y descarga el PDF; debe mostrar los datos nuevos con el mismo número de revisión. Comprueba la columna **Cotizador** en la lista.
+
+Si la api nueva se publica antes del SQL, la edición devuelve error y la emisión normal sigue funcionando. Si hay que revertir, restaura el respaldo de la base junto con los paquetes anteriores: los PDF reemplazados ya no existen en Blob, salvo que el contenedor tenga versionado o eliminación temporal activos.
+
 ## Rendimiento, ordenamiento por columnas y limpieza (sin cambio de esquema)
 
 Esta entrega no cambia el esquema 13, las variables ni los recursos. Publica primero **api** en Functions y después **client** en App Service. client añade la dependencia `compression`: publica la carpeta completa con su `package-lock.json`, igual que siempre.
@@ -36,10 +53,10 @@ No es una migración: no se ejecuta en instalaciones nuevas ni la ejecuta `manag
 
 1. Respaldar PostgreSQL (copia del servidor flexible o `pg_dump`) y, si se quiere conservar evidencia, el contenedor de archivos.
 2. **Detener** la Function App. Esto detiene también el temporizador `cleanup_draft_photos` y evita escrituras durante la limpieza.
-3. Verificar el destino con `SELECT current_database(), max(version) FROM migraciones_esquema;`: debe ser **lab_lc** y **13**.
+3. Verificar el destino con `SELECT current_database(), max(version) FROM migraciones_esquema;`: debe ser **lab_lc** y **14**.
 4. Ejecutar el script completo como **propietario** (pgAdmin con la consulta completa, o `psql -v ON_ERROR_STOP=1 -f`).
    - Se ejecuta en una sola transacción.
-   - Comprueba la versión 13 y que exista el administrador activo. Si falta, no borra nada.
+   - Comprueba la versión 14 y que exista el administrador activo. Si falta, no borra nada.
    - Deshabilita y vuelve a habilitar los cuatro triggers de protección, y valida el resultado antes del COMMIT.
    - Ante cualquier error se revierte por completo.
 5. **Vaciar los archivos en Blob.** Ninguna fila conservada apunta a archivos, así que se vacía todo el contenedor privado de la aplicación (`STORAGE_CONTAINER`, en esta instalación `lab-informes`). Contiene:
@@ -71,7 +88,7 @@ No es una migración: no se ejecuta en instalaciones nuevas ni la ejecuta `manag
 - **Reinicia:** la numeración de solicitudes (la próxima será SOL-00000001) y el último correlativo de cotizaciones a 0, así que la próxima cotización será `COT-26-001`.
 
 1. Respaldar PostgreSQL y **detener** la Function App.
-2. Verificar que el destino sea **lab_lc** en versión **13**.
+2. Verificar que el destino sea **lab_lc** en versión **14**.
 3. Ejecutar el script completo como **propietario**.
    - Se ejecuta en una sola transacción.
    - Antes del COMMIT comprueba que no queden solicitudes ni cotizaciones, y que empresas, usuarios, catálogo e historial administrativo sigan intactos.
@@ -129,7 +146,7 @@ En local aplica el mismo SQL a **lab_lc_v3** si está en versión 10, instala la
 
 No se requiere un recurso nuevo. Añadir al presupuesto de PostgreSQL un pool de contadores de hasta dos conexiones por proceso de Functions, además de las cinco conexiones del pool normal. El cupo de IP del proxy se aplica por instancia. Si se debe revertir, preservar los PDF y las emisiones registradas desde el corte y restaurar la base y paquetes compatibles con la política de recuperación.
 
-Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 13), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–11 son actualizaciones para bases existentes.
+Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 14), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–12 son actualizaciones para bases existentes.
 
 ## Antecedente: esquema 8 → 9 sin eliminar datos
 

@@ -27,6 +27,7 @@ QUOTE_NAMES = {key: f"btrim(v.datos->'calculation'->'header'->>'{key}')" for key
 QUOTE_SORTS = {
     "code": "q.codigo",
     "customer": "lower(" + QUOTE_NAMES["customer"] + ")",
+    "creator": "lower(u.nombre)",
     "origin": "r.codigo",
     "issued": "v.datos->'calculation'->'header'->>'issue_date'",
     "valid_until": "v.datos->'calculation'->>'valid_until'",
@@ -63,8 +64,10 @@ def quote_history(db, req):
         v.datos->'calculation'->'header'->>'contact' contact,
         v.datos->'calculation'->'header'->>'issue_date' issue_date,
         v.datos->'calculation'->>'valid_until' valid_until,
-        v.datos->'calculation'->>'total' total,v.datos->>'issuer_name' issuer_name""",
-        """FROM cotizaciones q LEFT JOIN solicitudes r ON r.id=q.solicitud_id
+        v.datos->'calculation'->>'total' total,v.datos->>'issuer_name' issuer_name,
+        u.nombre creator_name""",
+        """FROM cotizaciones q JOIN usuarios u ON u.id=q.creado_por
+        LEFT JOIN solicitudes r ON r.id=q.solicitud_id
         JOIN LATERAL (SELECT v.* FROM revisiones_cotizacion v WHERE v.cotizacion_id=q.id AND """
         + " AND ".join(filters)
         + " ORDER BY v.revision DESC LIMIT 1) v ON true",
@@ -163,6 +166,16 @@ def issue_quote(db, req):
 def quote_detail(db, req):
     quoter(db, req)
     return service.detail(db, uid(req.route_params["qid"]))
+
+
+@bp.route(route="quotes/{qid:guid}/revisions/{did:guid}", methods=["PUT"])
+@endpoint
+def replace_quote_revision(db, req):
+    user = quoter(db, req)
+    rate_limit(f"quote-issue:{user['id']}", maximum=6, minutes=1)
+    return service.replace(
+        db, user, uid(req.route_params["qid"]), uid(req.route_params["did"]), body(req, QuoteIssue)
+    )
 
 
 @bp.route(route="quotes/{qid:guid}/revisions/{did:guid}/download", methods=["GET"])

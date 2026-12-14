@@ -1,6 +1,17 @@
-# Laboratorio Lara Consulting · esquema 13
+# Laboratorio Lara Consulting · esquema 14
 
 Aplicación de solicitudes, recepción, ensayos, informes y cotizaciones. React JavaScript, Vite y Tailwind CSS en `client`. Python 3.12 y Azure Functions HTTP en `api`. PostgreSQL como persistencia real. Interfaz en español y fechas de Lima.
+
+## Edición de la última revisión de cotización · esquema 14
+
+Desde la versión 13, aplica [SQL 12](sql/12_edicion_cotizaciones.sql) antes de publicar. En el historial de una cotización, la revisión más reciente tiene el botón **Editar**. Abre el mismo editor con los datos guardados de esa revisión, sin reiniciar fecha de emisión ni «Elaborado por». Se pueden cambiar los datos del cliente, añadir o quitar ensayos, servicios y partidas EXT, y recalcular.
+
+- **Reemplazo.** «Guardar y reemplazar PDF» pide confirmación y conserva el número de revisión, el código, quién la emitió y su fecha de creación. Reemplaza los datos y el PDF; la descarga devuelve el documento nuevo y el anterior se elimina del almacenamiento privado al confirmarse la transacción.
+- **Trazabilidad.** El historial muestra «Editada por … · fecha (Lima)» y la actividad interna registra `QUOTE_REVISION_REPLACED`.
+- **Reglas.** Solo se edita la última revisión, y si la solicitud de origen sigue admitiendo cotización (las mismas condiciones de «Nueva revisión», que se mantiene para generar R2, R3…).
+- **Concurrencia.** `PUT /quotes/{qid}/revisions/{did}` exige `replace_sha256` con el sha256 del PDF vigente; si otra persona editó la revisión o emitió una nueva, responde 409. Reintentar con la misma `idempotency_key` recupera el mismo resultado. Comparte el límite de 6 emisiones por minuto.
+- **Base de datos.** El trigger `revisiones_cotizacion_protegidas` sustituye a `revisiones_cotizacion_inmutables`: impide eliminar revisiones y modificar número, cotización, emisor o fecha. Solo admite cambios de contenido en la última revisión. `lab_runtime` recibe UPDATE solo sobre esas columnas de contenido.
+- **Cotizador.** La lista de Cotizaciones añade la columna ordenable **Cotizador**: el nombre de quien emitió la primera revisión (`cotizaciones.creado_por`).
 
 ## Ordenamiento, rendimiento y limpieza · esquema 13 sin cambios
 
@@ -48,7 +59,7 @@ El acceso sigue usando contraseña Argon2id, sesiones opacas y CSRF. El administ
 2. En **Cotizaciones → Reglas**, revisa el prefijo y el último correlativo. La emisión no requiere ninguna confirmación previa. Los valores iniciales son `COT-26-` y `104`; con `0`, la próxima cotización será `COT-26-001`. Las reglas son compartidas y quedan auditadas. El último correlativo puede bajar, pero no por debajo del mayor número ya emitido con ese prefijo, para no repetir códigos.
 3. En **Nueva cotización**, selecciona una solicitud abierta con ensayos aprobados o inicia una directa. Para una vinculada, selecciona los ensayos por muestra y añade servicios si corresponde. Las directas permiten partidas del tarifario y tercerización EXT con costo de proveedor, método, descripción, plazo y cantidad, todos opcionales. Sin costo, el precio es 0. La cantidad admite 0 o vacía; en ese caso el importe es 0 y el PDF deja la cantidad en blanco. El costo, margen, precio piso y motivo interno no aparecen en el PDF.
 4. Completa cliente, fecha, muestras, masa mínima y plazo. **Calcular** muestra el resultado en USD con IGV, vigencia, masas de referencia y sugerencias de preparación/eliminación. El plazo máximo de las partidas más los días por muestra adicional se redondea hacia arriba. Puedes ajustar el plazo declarado. Las excepciones de descuento o precio piso requieren confirmación y motivo.
-5. **Emitir PDF** guarda la revisión y abre el historial compartido. Descarga el documento para enviarlo por el canal habitual. Las revisiones mantienen el número de la serie y guardan todos los valores de emisión y su PDF privado. Cambiar precios o reglas solo afecta futuras emisiones. El módulo es independiente de aprobación técnica, recepción, ejecución y cierre.
+5. **Emitir PDF** guarda la revisión y abre el historial compartido. Descarga el documento para enviarlo por el canal habitual. Las revisiones mantienen el número de la serie y guardan todos los valores de emisión y su PDF privado. La última revisión puede editarse desde el historial; su PDF se reemplaza (ver «Edición de la última revisión de cotización»). Cambiar precios o reglas solo afecta futuras emisiones. El módulo es independiente de aprobación técnica, recepción, ejecución y cierre.
 
 El PDF reutiliza el diseño exportado de Word en `api/data/quote-template.pdf` y repite el encabezado de las tablas si las partidas pasan a otra página. La base distribuida carece de marcadores y datos bancarios. Functions rellena la tabla de pago desde el ajuste privado `QUOTE_BANK_ACCOUNTS_JSON`. El formato de la variable y los pasos de publicación están en [deployment.md](docs/deployment.md).
 
@@ -101,7 +112,7 @@ La actualización **conserva todos los datos y correlativos**. Azure sigue usand
 5. Publicar **api** y **client** coordinadamente; conservar variables, origen, proxy, TLS, identidad Blob y comandos de inicio. **No se necesitan nuevas variables ni servicios Azure.** No mezclar paquetes anteriores con esquema 8. No ejecutar SQL01, demo ni SQL06 otra vez sobre esta instalación.
 6. Comprobar login conservado, precios, nueva solicitud sin título, coordenadas por muestra, selección de ensayos, aprobación, recepción e informe. Para revertir, restaurar conjuntamente base y paquetes anteriores.
 
-`python manage.py migrate` instala una base vacía o reconoce el esquema 13. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
+`python manage.py migrate` instala una base vacía o reconoce el esquema 14. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
 
 ## Catálogo y estimaciones económicas
 
@@ -127,7 +138,7 @@ Requisitos: Anaconda/Miniconda, PostgreSQL en ejecución, Python 3.12, Node.js 2
 
 ### Base vacía
 
-En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 13. **No ejecutar 05–11 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
+En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 14. **No ejecutar 05–12 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
 
 ### Ventana 1: backend
 
@@ -163,7 +174,7 @@ python manage.py bootstrap
 func start
 ```
 
-`migrate` instala una base vacía o reconoce el esquema 13. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
+`migrate` instala una base vacía o reconoce el esquema 14. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
 
 ### Ventana 2: frontend
 
@@ -297,7 +308,7 @@ npm test
 npm run build
 ```
 
-Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 13, por ejemplo lab_lc_v13_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
+Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 14, por ejemplo lab_lc_v14_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
 
 `scripts/verify_schema9.py` verifica instalación limpia y migración8→9 sin pérdida de registros usando únicamente lab_lc_v9_clean_test y lab_lc_v9_migration_test, vacías y locales. Configurar TEST_CLEAN_DATABASE_URL y TEST_MIGRATION_DATABASE_URL privados. Comprueba columnas, todos los registros, correlativos, versión y triggers, y rechaza repetir la migración.
 
@@ -667,7 +678,7 @@ Serie numerada, directa o vinculada a una solicitud, con revisiones correlativas
 
 ### revisiones_cotizacion
 
-Emisiones inmutables con cálculo, condiciones y referencia al PDF privado.
+Emisiones con cálculo, condiciones y referencia al PDF privado. No se eliminan; solo la última revisión de cada cotización puede editarse, y su PDF se reemplaza.
 
 | Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
 |---|---|---|---|---|---|

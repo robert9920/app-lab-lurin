@@ -13,6 +13,8 @@ GRANT UPDATE (fotos_pendientes, ultimo_intento_en) ON borradores_eliminados TO l
 GRANT INSERT ON informes,actividad TO lab_runtime;
 GRANT UPDATE ON reglas_cotizacion TO lab_runtime;
 GRANT INSERT ON cotizaciones,revisiones_cotizacion TO lab_runtime;
+GRANT UPDATE (datos,clave_idempotencia,huella_peticion,clave_archivo,sha256,tamano_bytes)
+ ON revisiones_cotizacion TO lab_runtime;
 GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO lab_runtime;
 -- Sin UPDATE/DELETE en informes/actividad ni escritura en migraciones_esquema.
 

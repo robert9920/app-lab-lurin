@@ -1,4 +1,4 @@
-"""Exporta contratos, diccionario y ERD desde el esquema 13 instalado (solo lectura)."""
+"""Exporta contratos, diccionario y ERD desde el esquema 14 instalado (solo lectura)."""
 
 import json
 import os
@@ -175,7 +175,7 @@ PURPOSE.update(
         "migraciones_esquema": "Versiones instaladas, independientes del nombre de la base. El esquema actual es 10.",
         "reglas_cotizacion": "Configuración comercial y último correlativo de las cotizaciones.",
         "cotizaciones": "Serie numerada, directa o vinculada a una solicitud, con revisiones correlativas.",
-        "revisiones_cotizacion": "Emisiones inmutables con cálculo, condiciones y referencia al PDF privado.",
+        "revisiones_cotizacion": "Emisiones con cálculo, condiciones y referencia al PDF privado. No se eliminan; solo la última revisión de cada cotización puede editarse, y su PDF se reemplaza.",
         "catalogo_ensayos": "Catálogo editable; precio vigente en USD para estimaciones económicas, sin registrar pagos.",
     }
 )
@@ -291,10 +291,10 @@ def inspect_schema():
             rows(db, "SELECT max(version) version FROM migraciones_esquema")[0][
                 "version"
             ]
-            != 13
+            != 14
         ):
             raise RuntimeError(
-                "El exportador requiere esquema 13 instalado en una base ficticia."
+                "El exportador requiere esquema 14 instalado en una base ficticia."
             )
         columns = rows(
             db,
@@ -317,7 +317,7 @@ def inspect_schema():
         )
     if {c["table_name"] for c in columns} != set(PURPOSE):
         raise RuntimeError(
-            "El exportador requiere exclusivamente las 17 tablas del esquema 13"
+            "El exportador requiere exclusivamente las 17 tablas del esquema 14"
         )
     return columns, foreign, primary
 
@@ -444,6 +444,7 @@ def export_openapi():
         "quotes/rules": QuoteRules,
         "quotes/calculate": QuoteInput,
         "quotes/issue": QuoteIssue,
+        "quotes/{qid}/revisions/{did}": QuoteIssue,
         "sample-matrix/{format}": v.SampleMatrixExport,
     }
     strict_edit = v.RequestEdit.model_json_schema(
@@ -453,7 +454,7 @@ def export_openapi():
         "openapi": "3.1.0",
         "info": {
             "title": "Laboratorio Lara Consulting",
-            "version": "13.0.0",
+            "version": "14.0.0",
             "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. "
             "ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. "
             "En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. "
@@ -716,6 +717,16 @@ def export_openapi():
                 if route == "quotes/issue":
                     op["description"] += (
                         " Valida de nuevo alcance, reglas y cálculo. Reintentar con la misma clave recupera la misma emisión."
+                    )
+                if route == "quotes/{qid}/revisions/{did}" and method == "put":
+                    op["description"] += (
+                        " Edita la última revisión sin cambiar su número: exige replace_sha256 igual al PDF vigente,"
+                        " vuelve a calcular y reemplaza el PDF; el anterior se elimina tras confirmar la transacción."
+                        " Comparte el límite de 6 emisiones por minuto."
+                    )
+                if route == "quotes":
+                    op["description"] += (
+                        " Cada fila incluye creator_name, el nombre de quien emitió la primera revisión; sort=creator ordena por él."
                     )
                 if route == "quotes/prepare":
                     op["description"] += (

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Laboratorio Lara Consulting",
-    "version": "13.0.0",
+    "version": "14.0.0",
     "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. Los lotes de /work son transaccionales. Cada informe se hace visible al confirmar la carga."
   },
   "servers": [
@@ -3836,6 +3836,7 @@
               "enum": [
                 "code",
                 "customer",
+                "creator",
                 "origin",
                 "issued",
                 "valid_until",
@@ -4546,6 +4547,105 @@
           "Cotizaciones"
         ],
         "description": "Requiere QUOTER, incluso con ADMIN o MANAGER."
+      }
+    },
+    "/quotes/{qid}/revisions/{did}": {
+      "put": {
+        "operationId": "replace_quote_revision_put",
+        "summary": "replace quote revision",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "qid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "did",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER, incluso con ADMIN o MANAGER. Edita la última revisión sin cambiar su número: exige replace_sha256 igual al PDF vigente, vuelve a calcular y reemplaza el PDF; el anterior se elimina tras confirmar la transacción. Comparte el límite de 6 emisiones por minuto.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteIssue"
+              }
+            }
+          }
+        }
       }
     },
     "/quotes/{qid}/revisions/{did}/download": {
@@ -7671,6 +7771,19 @@
             "title": "Previous Revision",
             "type": "integer"
           },
+          "replace_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Replace Sha256"
+          },
           "header": {
             "$ref": "#/components/schemas/QuoteHeader"
           },
@@ -7723,6 +7836,19 @@
             "minimum": 0,
             "title": "Previous Revision",
             "type": "integer"
+          },
+          "replace_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Replace Sha256"
           },
           "header": {
             "$ref": "#/components/schemas/QuoteHeader"

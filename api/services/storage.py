@@ -48,6 +48,17 @@ def get(key):
     return local_path(key).read_bytes()
 
 
+def delete(key):
+    """Remove one stored file; a file that is already gone is not an error."""
+    if settings()["storage_mode"] == "azure":
+        try:
+            container().delete_blob(key, delete_snapshots="include")
+        except ResourceNotFoundError:
+            pass
+    else:
+        local_path(key).unlink(missing_ok=True)
+
+
 def delete_draft_photos(draft_id, limit=100):
     """Remove a bounded batch from the draft's declaration folder, including replaced photos."""
     prefix = f"fotos/solicitud/{draft_id}/"

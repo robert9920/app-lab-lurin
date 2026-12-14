@@ -157,8 +157,24 @@ CREATE TABLE revisiones_cotizacion (
  creado_en timestamptz NOT NULL DEFAULT now(),
  UNIQUE(cotizacion_id,revision)
 );
-CREATE TRIGGER revisiones_cotizacion_inmutables BEFORE UPDATE OR DELETE ON revisiones_cotizacion
- FOR EACH ROW EXECUTE FUNCTION historial_inmutable();
+-- Solo la última revisión admite cambios de contenido; ninguna se elimina.
+CREATE FUNCTION revision_cotizacion_protegida() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP = 'DELETE' THEN
+  RAISE EXCEPTION 'El historial es inmutable';
+ END IF;
+ IF (NEW.id, NEW.cotizacion_id, NEW.revision, NEW.emitido_por, NEW.creado_en)
+    IS DISTINCT FROM (OLD.id, OLD.cotizacion_id, OLD.revision, OLD.emitido_por, OLD.creado_en) THEN
+  RAISE EXCEPTION 'Solo se puede reemplazar el contenido de la revisión' USING ERRCODE = '23514';
+ END IF;
+ IF EXISTS (SELECT 1 FROM revisiones_cotizacion
+            WHERE cotizacion_id = OLD.cotizacion_id AND revision > OLD.revision) THEN
+  RAISE EXCEPTION 'Solo se puede editar la última revisión' USING ERRCODE = '23514';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER revisiones_cotizacion_protegidas BEFORE UPDATE OR DELETE ON revisiones_cotizacion
+ FOR EACH ROW EXECUTE FUNCTION revision_cotizacion_protegida();
 ALTER TABLE solicitudes ADD COLUMN columnas_ensayos uuid[] NOT NULL DEFAULT '{}';
 ALTER TABLE muestras ADD COLUMN fecha_muestreo date, ADD COLUMN hora_muestreo time,
  ADD COLUMN posicion integer NOT NULL DEFAULT 0, ADD CHECK (hora_muestreo IS NULL OR fecha_muestreo IS NOT NULL);
@@ -231,6 +247,6 @@ BEGIN
  END IF;
  RAISE EXCEPTION 'El historial es inmutable';
 END $$;
-INSERT INTO migraciones_esquema(version) VALUES(13);
+INSERT INTO migraciones_esquema(version) VALUES(14);
 COMMIT;
 

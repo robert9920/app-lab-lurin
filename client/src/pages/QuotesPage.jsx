@@ -31,6 +31,18 @@ const dollars = new Intl.NumberFormat("es-PE", {
 const money = (amount) => dollars.format(Number(amount));
 const dateLabel = (day) =>
   day ? day.slice(0, 10).split("-").reverse().join("/") : "—";
+const limaTime = new Intl.DateTimeFormat("es-PE", {
+  timeZone: "America/Lima",
+  dateStyle: "short",
+  timeStyle: "short",
+});
+const editedLabel = (row) =>
+  row.edited_by_name
+    ? "Editada por " +
+      row.edited_by_name +
+      " · " +
+      limaTime.format(new Date(row.edited_at))
+    : "";
 const nameForPdf = (code, revision) => code + "-R" + revision + ".pdf";
 const pdfPath = (id, document) =>
   url + "/" + id + "/revisions/" + document + "/download";
@@ -216,6 +228,7 @@ function History() {
                       {[
                         ["code", "Cotización"],
                         ["customer", "Cliente"],
+                        ["creator", "Cotizador"],
                         ["origin", "Origen"],
                         ["issued", "Emisión"],
                         ["valid_until", "Vigencia hasta"],
@@ -246,6 +259,7 @@ function History() {
                             <small className="block">{row.contact}</small>
                           )}
                         </td>
+                        <td>{row.creator_name}</td>
                         <td>{row.request_code || "Directa"}</td>
                         <td>{dateLabel(row.issue_date)}</td>
                         <td>{dateLabel(row.valid_until)}</td>
@@ -310,6 +324,9 @@ function Detail() {
   const [error, setError] = useErrorNotice();
   const { data, loading } = useQuoteData(url + "/" + id, "{}", setError);
   const [sort, setSort] = useLocalSort();
+  const latest = data
+    ? Math.max(0, ...data.revisions.map((row) => row.revision))
+    : 0;
   async function download(row) {
     try {
       await fetchPdf(pdfPath(id, row.id), nameForPdf(data.code, row.revision));
@@ -357,7 +374,7 @@ function Detail() {
                           {label}
                         </SortHeader>
                       ))}
-                      <th className="quote-action-cell">PDF</th>
+                      <th className="quote-action-cell">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -367,12 +384,29 @@ function Detail() {
                           <td>R{row.revision}</td>
                           <td>{row.customer}</td>
                           <td>{dateLabel(row.issue_date)}</td>
-                          <td>{row.issuer_name}</td>
+                          <td>
+                            {row.issuer_name}
+                            {row.edited_by_name && (
+                              <small className="block">
+                                {editedLabel(row)}
+                              </small>
+                            )}
+                          </td>
                           <td>{money(row.total)}</td>
                           <td className="quote-action-cell">
-                            <Button onClick={() => download(row)}>
-                              Descargar PDF
-                            </Button>
+                            <div className="quote-actions">
+                              {data.can_revise && row.revision === latest && (
+                                <Link
+                                  className="btn"
+                                  to={"revisions/" + row.id + "/edit"}
+                                >
+                                  Editar
+                                </Link>
+                              )}
+                              <Button onClick={() => download(row)}>
+                                Descargar PDF
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       ),
@@ -577,8 +611,9 @@ function NewQuote() {
   );
 }
 
+// Loads the latest revision into the editor: as a new revision, or (with did) to replace it.
 function Revise() {
-  const { id } = useParams();
+  const { id, did } = useParams();
   const [editor, setEditor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useErrorNotice();
@@ -596,6 +631,13 @@ function Revise() {
           api.get(url + "/catalog", options),
         ]);
         if (abort.signal.aborted) return;
+        const target = did
+          ? quote.revisions.find((row) => row.id === did)
+          : null;
+        if (did && target?.revision !== quote.latest_revision)
+          throw new Error(
+            "Solo se puede editar la última revisión. Vuelve al historial.",
+          );
         const old = quote.latest.input;
         const approved = new Set(
           prepared.data.approved_groups.flatMap((group) =>
@@ -621,24 +663,36 @@ function Revise() {
             quote_id: quote.id,
             quote_code: quote.code,
             previous_revision: quote.latest_revision,
-            header: {
-              ...old.header,
-              issue_date: prepared.data.header.issue_date,
-              sample_count: quote.request_id ? null : old.header.sample_count,
-              prepared_by: prepared.data.header.prepared_by,
-            },
+            ...(target
+              ? {
+                  revision_id: target.id,
+                  replace_sha256: target.sha256,
+                  // An edit keeps the stored header, including date and author.
+                  header: { ...old.header },
+                }
+              : {
+                  header: {
+                    ...old.header,
+                    issue_date: prepared.data.header.issue_date,
+                    sample_count: quote.request_id
+                      ? null
+                      : old.header.sample_count,
+                    prepared_by: prepared.data.header.prepared_by,
+                  },
+                }),
             lines,
           },
         });
       } catch (e) {
-        if (!abort.signal.aborted) setError(messageOf(e));
+        if (!abort.signal.aborted)
+          setError(e.response ? messageOf(e) : e.message);
       } finally {
         if (!abort.signal.aborted) setLoading(false);
       }
     }
     load();
     return () => abort.abort();
-  }, [id, setError]);
+  }, [id, did, setError]);
   if (loading) return <Loading>Cargando datos de la revisión…</Loading>;
   if (!editor)
     return (
@@ -678,6 +732,9 @@ function quotePayload(prepared, header, lines) {
     request_id: prepared.request_id,
     quote_id: prepared.quote_id,
     previous_revision: prepared.previous_revision,
+    ...(prepared.replace_sha256
+      ? { replace_sha256: prepared.replace_sha256 }
+      : {}),
     header: {
       ...header,
       sample_count: header.sample_count ? Number(header.sample_count) : null,
@@ -717,6 +774,7 @@ function Editor({ prepared, catalog }) {
   const attempt = useRef(null);
   const issuing = useRef(false);
   const linked = !!prepared.request_id;
+  const replacing = !!prepared.replace_sha256;
   const index = new Map(catalog.map((entry) => [entry.id, entry]));
   const samples = new Set(
     prepared.approved_groups.flatMap((group) =>
@@ -811,6 +869,16 @@ function Editor({ prepared, catalog }) {
   async function issue() {
     if (busy || !view || issuing.current) return;
     const retry = attempt.current;
+    if (
+      replacing &&
+      !retry &&
+      !window.confirm(
+        "Se reemplazará el PDF de la revisión R" +
+          prepared.previous_revision +
+          ". El archivo anterior dejará de estar disponible. ¿Continuar?",
+      )
+    )
+      return;
     const payload = retry || {
       ...quotePayload(prepared, header, lines),
       calculation_token: view.calculation_token,
@@ -824,7 +892,16 @@ function Editor({ prepared, catalog }) {
     setError("");
     setNotice("");
     try {
-      const { data } = await api.post(url + "/issue", payload);
+      const { data } = replacing
+        ? await api.put(
+            url +
+              "/" +
+              prepared.quote_id +
+              "/revisions/" +
+              prepared.revision_id,
+            payload,
+          )
+        : await api.post(url + "/issue", payload);
       navigate(url + "/" + data.quote_id, { replace: true });
     } catch (e) {
       setError(messageOf(e));
@@ -867,7 +944,11 @@ function Editor({ prepared, catalog }) {
           <section className="card form-card">
             <div className="quote-section-head">
               <h2>Datos de la cotización</h2>
-              <span>Rev. {prepared.previous_revision + 1}</span>
+              <span>
+                {replacing
+                  ? "Rev. " + prepared.previous_revision + " · edición"
+                  : "Rev. " + (prepared.previous_revision + 1)}
+              </span>
             </div>
             <div className="quote-fields">
               {headerFields.map(([k, label, type, limit]) => (
@@ -1328,7 +1409,7 @@ function Editor({ prepared, catalog }) {
                 }
                 onClick={issue}
               >
-                Emitir PDF
+                {replacing ? "Guardar y reemplazar PDF" : "Emitir PDF"}
               </Button>
             </div>
           </section>
@@ -1346,6 +1427,7 @@ export default function QuotesPage() {
       <Route path="new" element={<NewQuote />} />
       <Route path=":id" element={<Detail />} />
       <Route path=":id/revise" element={<Revise />} />
+      <Route path=":id/revisions/:did/edit" element={<Revise />} />
     </Routes>
   );
 }

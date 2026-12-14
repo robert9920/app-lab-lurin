@@ -12,6 +12,7 @@ from errors import AppError
 from quote_validation import QuoteBank, QuoteInput, QuoteRules
 from services import projects, storage
 from services.common import audit
+from services.post_commit import after_commit
 from services.quote_pdf import render
 
 ELIGIBLE = """r.estado_general='CREATED' AND r.estado_solicitud<>'DRAFT'
@@ -359,7 +360,8 @@ def calculate(db, data, rules=None, locking=False):
         "needs_exception": any(x["warnings"] for x in lines),
         "missing": essentials,
         "quote_code": series["code"] if series else None,
-        "revision": data.previous_revision + 1,
+        # Editing the latest revision keeps its number; otherwise this is the next one.
+        "revision": data.previous_revision + (0 if data.replace_sha256 else 1),
     }
     view["calculation_token"] = hash_json(
         {
@@ -373,7 +375,47 @@ def calculate(db, data, rules=None, locking=False):
     return view, series
 
 
+def prepare_emission(db, data, rules):
+    """Recalculate under lock and confirm the form still matches before generating a PDF."""
+    inp = QuoteInput.model_validate(data.model_dump(include=set(QuoteInput.model_fields)))
+    view, series = calculate(db, inp, rules, locking=True)
+    if data.calculation_token != view["calculation_token"]:
+        raise AppError(
+            409, "Cambió el cálculo o los datos del formulario. Vuelve a calcular antes de emitir."
+        )
+    if view["missing"]:
+        raise AppError(400, "Completa: " + ", ".join(view["missing"]) + ".")
+    if view["needs_exception"] and (not data.exception_confirmed or not data.exception_reason):
+        raise AppError(400, "Confirma la excepción de precio indicando el motivo.")
+    return inp, view, series, banks(required=True)
+
+
+def render_pdf(view, rules, payment_accounts):
+    applied_rules = {key: rules[key] for key in COMMERCIAL_RULES}
+    applied_rules["version"] = rules["version"]
+    pdf = render(view, applied_rules, payment_accounts)
+    if not 1 <= len(pdf) <= 5 * 1024 * 1024:
+        raise AppError(413, "La cotización generada supera 5 MB.")
+    return pdf, applied_rules
+
+
+def snapshot_json(inp, view, applied_rules, data, **names):
+    return json.dumps(
+        {
+            "input": inp.model_dump(mode="json"),
+            "calculation": view,
+            "rules": applied_rules,
+            "exception_reason": data.exception_reason if view["needs_exception"] else "",
+            **names,
+        },
+        default=str,
+        ensure_ascii=False,
+    )
+
+
 def issue(db, user, data):
+    if data.replace_sha256:
+        raise AppError(400, "Para modificar una revisión emitida usa la edición desde el historial.")
     rules = get_rules(db, lock=True)
     if not rules:
         raise AppError(503, "Configura las reglas de cotización.")
@@ -388,17 +430,7 @@ def issue(db, user, data):
         if existing.pop("huella_peticion") != fingerprint:
             raise AppError(409, "La clave de emisión ya se usó con otros datos.")
         return existing
-    inp = QuoteInput.model_validate(data.model_dump(include=set(QuoteInput.model_fields)))
-    view, series = calculate(db, inp, rules, locking=True)
-    if data.calculation_token != view["calculation_token"]:
-        raise AppError(
-            409, "Cambió el cálculo o los datos del formulario. Vuelve a calcular antes de emitir."
-        )
-    if view["missing"]:
-        raise AppError(400, "Completa: " + ", ".join(view["missing"]) + ".")
-    if view["needs_exception"] and (not data.exception_confirmed or not data.exception_reason):
-        raise AppError(400, "Confirma la excepción de precio indicando el motivo.")
-    payment_accounts = banks(required=True)
+    inp, view, series, payment_accounts = prepare_emission(db, data, rules)
     if series is None:
         seq = rules["ultimo_correlativo"] + 1
         if seq > 999999999:
@@ -419,20 +451,9 @@ def issue(db, user, data):
         execute(db, "UPDATE reglas_cotizacion SET ultimo_correlativo=:seq WHERE id", seq=seq)
     view["quote_code"] = series["code"]
     revision = view["revision"]
-    applied_rules = {key: rules[key] for key in COMMERCIAL_RULES}
-    applied_rules["version"] = rules["version"]
-    pdf = render(view, applied_rules, payment_accounts)
-    if not 1 <= len(pdf) <= 5 * 1024 * 1024:
-        raise AppError(413, "La cotización generada supera 5 MB.")
+    pdf, applied_rules = render_pdf(view, rules, payment_accounts)
     doc_id = uuid4()
     storage_key = f"cotizaciones/{series['id']}/{doc_id}.pdf"
-    snapshot = {
-        "input": inp.model_dump(mode="json"),
-        "calculation": view,
-        "rules": applied_rules,
-        "exception_reason": data.exception_reason if view["needs_exception"] else "",
-        "issuer_name": user["name"],
-    }
     # Use a new, private key on retries after a rolled-back transaction.
     # Insert metadata and audit first; a failed upload rolls those writes back.
     execute(
@@ -445,7 +466,7 @@ def issue(db, user, data):
         rev=revision,
         key=data.idempotency_key,
         fingerprint=fingerprint,
-        data=json.dumps(snapshot, default=str, ensure_ascii=False),
+        data=snapshot_json(inp, view, applied_rules, data, issuer_name=user["name"]),
         storage=storage_key,
         sha=hashlib.sha256(pdf).hexdigest(),
         size=len(pdf),
@@ -456,6 +477,74 @@ def issue(db, user, data):
     return {"id": doc_id, "quote_id": series["id"], "code": series["code"], "revision": revision}
 
 
+def replace(db, user, qid, did, data):
+    """Edit the latest revision in place: same number, new data and a PDF that replaces the old one."""
+    if data.quote_id != qid or not data.replace_sha256:
+        raise AppError(400, "Los datos no corresponden a la revisión que se edita.")
+    rules = get_rules(db, lock=True)
+    if not rules:
+        raise AppError(503, "Configura las reglas de cotización.")
+    fingerprint = hash_json(data.model_dump(mode="json", exclude={"idempotency_key"}))
+    existing = one(
+        db,
+        """SELECT v.id,v.revision,v.huella_peticion,q.id quote_id,q.codigo FROM revisiones_cotizacion v
+        JOIN cotizaciones q ON v.cotizacion_id=q.id WHERE v.clave_idempotencia=:key""",
+        key=data.idempotency_key,
+    )
+    if existing:
+        if existing.pop("huella_peticion") != fingerprint or existing["id"] != did:
+            raise AppError(409, "La clave de emisión ya se usó con otros datos.")
+        return existing
+    current = one(
+        db,
+        """SELECT id,revision,sha256,clave_archivo,datos->>'issuer_name' issuer_name
+        FROM revisiones_cotizacion WHERE id=:did AND cotizacion_id=:qid FOR UPDATE""",
+        did=did,
+        qid=qid,
+    )
+    if not current:
+        raise AppError(404, "Revisión no encontrada.")
+    latest = one(
+        db, "SELECT max(revision) revision FROM revisiones_cotizacion WHERE cotizacion_id=:qid", qid=qid
+    )["revision"]
+    if current["revision"] != latest or data.previous_revision != current["revision"]:
+        raise AppError(
+            409, "Solo se puede editar la última revisión. Vuelve al historial y recarga la cotización."
+        )
+    if current["sha256"] != data.replace_sha256:
+        raise AppError(409, "La revisión cambió mientras la editabas. Vuelve a cargarla desde el historial.")
+    inp, view, series, payment_accounts = prepare_emission(db, data, rules)
+    view["quote_code"] = series["code"]
+    pdf, applied_rules = render_pdf(view, rules, payment_accounts)
+    storage_key = f"cotizaciones/{qid}/{uuid4()}.pdf"
+    execute(
+        db,
+        """UPDATE revisiones_cotizacion SET datos=CAST(:data AS jsonb),clave_idempotencia=:key,
+        huella_peticion=:fingerprint,clave_archivo=:storage,sha256=:sha,tamano_bytes=:size WHERE id=:id""",
+        id=did,
+        key=data.idempotency_key,
+        fingerprint=fingerprint,
+        data=snapshot_json(
+            inp,
+            view,
+            applied_rules,
+            data,
+            issuer_name=current["issuer_name"],
+            edited_by_name=user["name"],
+            edited_at=datetime.now(timezone.utc).isoformat(),
+        ),
+        storage=storage_key,
+        sha=hashlib.sha256(pdf).hexdigest(),
+        size=len(pdf),
+    )
+    audit(db, user, "QUOTE_REVISION_REPLACED", detail={"quote_id": qid, "revision": current["revision"]})
+    storage.put(storage_key, pdf)
+    previous_key = current["storage_key"]
+    # The old PDF is removed only once the new revision data is committed.
+    after_commit(lambda: storage.delete(previous_key))
+    return {"id": did, "quote_id": qid, "code": series["code"], "revision": current["revision"]}
+
+
 def detail(db, qid):
     series = quote_series(db, qid=qid)
     if not series:
@@ -463,7 +552,8 @@ def detail(db, qid):
     versions = rows(
         db,
         """SELECT v.id,v.revision,v.creado_en,v.datos->'calculation'->>'total' total,
-        v.datos->>'issuer_name' issuer_name,
+        v.datos->>'issuer_name' issuer_name,v.sha256,
+        v.datos->>'edited_by_name' edited_by_name,v.datos->>'edited_at' edited_at,
         v.datos->'calculation'->'header'->>'customer' customer,
         v.datos->'calculation'->'header'->>'issue_date' issue_date
         FROM revisiones_cotizacion v WHERE v.cotizacion_id=:id ORDER BY v.revision DESC""",

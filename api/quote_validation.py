@@ -96,8 +96,16 @@ class QuoteInput(Model):
     request_id: UUID | None = None
     quote_id: UUID | None = None
     previous_revision: int = Field(default=0, ge=0, strict=True)
+    # sha256 of the latest revision being edited in place; its number is previous_revision.
+    replace_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     header: QuoteHeader
     lines: list[QuoteLine] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def valid_replacement(self):
+        if self.replace_sha256 and (self.quote_id is None or self.previous_revision < 1):
+            raise ValueError("Indica la cotización y la revisión que se edita.")
+        return self
 
 
 class QuoteIssue(QuoteInput):

@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 from pypdf import PdfReader
+from sqlalchemy.exc import DBAPIError
 
 from database import execute, one
 from quote_validation import QuoteRules
@@ -221,6 +222,114 @@ def test_external_line_fields_are_optional(db, quoter):
     assert post(quoter, "calculate_quote", data).status_code == 400
 
 
+def pdf_text(content):
+    return "\n".join(page.extract_text() for page in PdfReader(BytesIO(content)).pages)
+
+
+def test_edit_latest_revision_replaces_pdf(db, quoter, users, monkeypatch):
+    import blueprints.quotes as routes
+
+    # This flow needs more than six emissions in a minute; the emission limit is covered elsewhere.
+    limit = routes.rate_limit
+    monkeypatch.setattr(
+        routes,
+        "rate_limit",
+        lambda key, *a, **k: None if key.startswith("quote-issue:") else limit(key, *a, **k),
+    )
+    data = payload(prepared(quoter))
+    data["header"].update(customer="Cliente original", sample_count=2, mass_per_sample="3", declared_days=5)
+    data["lines"] = [{"source": "EXT", "description": "Servicio A", "quantity": 1, "supplier_cost": "10"}]
+    issued = get_json(
+        post(quoter, "issue_quote", issue_payload(data, get_json(post(quoter, "calculate_quote", data))))
+    )
+    qid, did = issued["quote_id"], issued["id"]
+    route = {"qid": qid, "did": did}
+    old = one(db, "SELECT sha256,clave_archivo,creado_en FROM revisiones_cotizacion WHERE id=:id", id=did)
+    old_pdf = storage.get(old["storage_key"])
+
+    def put(headers, body, path=route):
+        return invoke("replace_quote_revision", "PUT", body, route=path, headers=headers)
+
+    edit = {**data, "quote_id": qid, "previous_revision": 1, "replace_sha256": old["sha256"]}
+    edit["header"] = {**data["header"], "customer": "Cliente corregido"}
+    lc001 = one(db, "SELECT id FROM catalogo_ensayos WHERE codigo='LC-001'")["id"]
+    edit["lines"] = [*data["lines"], {"source": "CATALOG", "catalog_id": str(lc001), "quantity": 2}]
+    view = get_json(post(quoter, "calculate_quote", edit))
+    assert view["revision"] == 1 and view["quote_code"] == issued["code"]
+    body = issue_payload(edit, view)
+    # A failed upload rolls the edit back and keeps the previous PDF.
+    real_put = storage.put
+
+    def broken_put(*args, **kwargs):
+        raise OSError("almacenamiento no disponible")
+
+    monkeypatch.setattr(storage, "put", broken_put)
+    assert put(quoter, issue_payload(edit, view)).status_code == 500
+    monkeypatch.setattr(storage, "put", real_put)
+    assert one(db, "SELECT sha256 FROM revisiones_cotizacion WHERE id=:id", id=did)["sha256"] == old["sha256"]
+    assert storage.get(old["storage_key"]) == old_pdf
+    # Emission refuses an edit; the dedicated route must be used.
+    assert post(quoter, "issue_quote", body).status_code == 400
+    assert put(identity(db, users["jefe"]), body).status_code == 403
+    assert put(quoter, body, {"qid": str(uuid4()), "did": did}).status_code == 400
+    replaced = get_json(put(quoter, body))
+    assert replaced == {"id": did, "quote_id": qid, "code": issued["code"], "revision": 1}
+    assert get_json(put(quoter, body)) == replaced
+    new = one(
+        db, "SELECT sha256,clave_archivo,creado_en,revision FROM revisiones_cotizacion WHERE id=:id", id=did
+    )
+    assert new["revision"] == 1 and new["created_at"] == old["created_at"]
+    assert new["sha256"] != old["sha256"] and new["storage_key"] != old["storage_key"]
+    assert not storage.local_path(old["storage_key"]).exists()
+    document = invoke("download_quote", route=route, headers=quoter)
+    assert document.status_code == 200 and document.get_body() != old_pdf
+    text = pdf_text(document.get_body())
+    assert "Cliente corregido" in text and "Cliente original" not in text
+    assert one(db, "SELECT count(*) n FROM revisiones_cotizacion WHERE cotizacion_id=:id", id=qid)["n"] == 1
+    detail = get_json(invoke("quote_detail", route={"qid": qid}, headers=quoter))
+    (revision,) = detail["revisions"]
+    assert revision["sha256"] == new["sha256"] and revision["customer"] == "Cliente corregido"
+    assert revision["issuer_name"] == revision["edited_by_name"] == "Cotizador de prueba"
+    assert revision["edited_at"]
+    assert (
+        one(
+            db,
+            "SELECT count(*) n FROM actividad WHERE mensaje='QUOTE_REVISION_REPLACED' AND detalle->>'quote_id'=:id",
+            id=qid,
+        )["n"]
+        == 1
+    )
+
+    # A stale form (old sha) is rejected instead of overwriting the newer edit.
+    stale = issue_payload(edit, get_json(post(quoter, "calculate_quote", edit)))
+    assert put(quoter, stale).status_code == 409
+
+    # Once R2 exists, R1 can no longer be edited, through the API or directly in SQL.
+    data.update(quote_id=qid, previous_revision=1)
+    second = get_json(
+        post(quoter, "issue_quote", issue_payload(data, get_json(post(quoter, "calculate_quote", data))))
+    )
+    late = {**edit, "replace_sha256": new["sha256"]}
+    late_view = post(quoter, "calculate_quote", late)
+    assert late_view.status_code == 409
+    assert (
+        put(quoter, {**late, "calculation_token": "0" * 64, "idempotency_key": str(uuid4())}).status_code
+        == 409
+    )
+    with pytest.raises(DBAPIError, match="Solo se puede editar la última revisión"), db.begin_nested():
+        execute(db, "UPDATE revisiones_cotizacion SET tamano_bytes=tamano_bytes WHERE id=:id", id=did)
+    with pytest.raises(DBAPIError, match="Solo se puede reemplazar el contenido"), db.begin_nested():
+        execute(db, "UPDATE revisiones_cotizacion SET revision=9 WHERE id=:id", id=second["id"])
+    with pytest.raises(DBAPIError, match="El historial es inmutable"), db.begin_nested():
+        execute(db, "DELETE FROM revisiones_cotizacion WHERE id=:id", id=second["id"])
+
+    listing = get_json(invoke("quote_history", headers=quoter, params={"q": issued["code"]}))
+    assert listing["items"][0]["creator_name"] == "Cotizador de prueba"
+    assert get_json(invoke("quote_history", headers=quoter, params={"sort": "creator", "dir": "asc"}))[
+        "items"
+    ]
+
+
 def test_numbering_starts_from_one_without_confirmation(db, quoter):
     execute(db, "UPDATE reglas_cotizacion SET numeracion_confirmada=false WHERE id")
     rules = get_json(invoke("quote_rules", headers=quoter))
@@ -284,7 +393,7 @@ def test_quote_history_filters_latest_matching_in_lima(db, quoter, users):
     )
 
     # Seed timestamps on the two sides of Lima midnight without changing production immutability.
-    execute(db, "ALTER TABLE revisiones_cotizacion DISABLE TRIGGER revisiones_cotizacion_inmutables")
+    execute(db, "ALTER TABLE revisiones_cotizacion DISABLE TRIGGER revisiones_cotizacion_protegidas")
     for issued, instant in ((first, "2026-12-05 04:59:59+00"), (second, "2026-12-05 05:00:00+00")):
         execute(
             db,
@@ -292,7 +401,7 @@ def test_quote_history_filters_latest_matching_in_lima(db, quoter, users):
             at=instant,
             id=issued["id"],
         )
-    execute(db, "ALTER TABLE revisiones_cotizacion ENABLE TRIGGER revisiones_cotizacion_inmutables")
+    execute(db, "ALTER TABLE revisiones_cotizacion ENABLE TRIGGER revisiones_cotizacion_protegidas")
 
     def options(kind, q=""):
         return get_json(invoke("quote_filter_options", headers=quoter, params={"kind": kind, "q": q}))

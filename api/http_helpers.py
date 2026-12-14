@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from database import db_elapsed, engine
 from errors import AppError
+from services import post_commit
 from services.connection_history import connected_user, record_connection
 
 
@@ -111,12 +112,15 @@ def endpoint(fn):
         measure = fn.__name__ == "requests" and req.method == "GET"
         token = db_elapsed.set(0.0) if measure else None
         connection_token = connected_user.set(None)
+        pending_token = post_commit.begin()
+        committed = False
         try:
             with engine().begin() as db:
                 result = fn(db, req)
                 response = result if isinstance(result, func.HttpResponse) else json_response(result)
                 if 200 <= response.status_code < 300:
                     record_connection(db)
+            committed = True
             if measure:
                 response.headers["Server-Timing"] = (
                     f"sql;dur={db_elapsed.get() * 1000:.1f}, function;dur={(perf_counter() - started) * 1000:.1f}"
@@ -131,6 +135,7 @@ def endpoint(fn):
             return json_response({"error": "No se pudo completar la operación."}, 500)
 
         finally:
+            post_commit.finish(pending_token, committed)
             connected_user.reset(connection_token)
             if token is not None:
                 db_elapsed.reset(token)

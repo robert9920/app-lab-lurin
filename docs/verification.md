@@ -1,5 +1,27 @@
 # Verificación del esquema 13
 
+## Edición de la última revisión de cotización y columna Cotizador (esquema 14)
+
+- **Migración (base ficticia `lab_lc_v14_migration_test`):**
+  - Se instaló el esquema 13 desde Git (01+02+03) y se aplicó SQL12: queda la versión 14, el trigger `revisiones_cotizacion_protegidas` y UPDATE de `lab_runtime` solo sobre `clave_archivo, clave_idempotencia, datos, huella_peticion, sha256, tamano_bytes`.
+  - Repetir SQL12 se rechaza con «Se requiere esquema 13».
+  - `limpieza_solicitudes.sql` y `limpieza_datos_operativos.sql` terminaron en COMMIT sobre esa base, con el trigger nuevo habilitado al final.
+- **Backend:** pasaron 127 pruebas en `lab_lc_v14_unit_test` (instalación limpia 01+02+03) y Ruff; `manage.py migrate` reconoce la versión 14. La prueba nueva de edición comprueba:
+  - mismo id, número, emisor y fecha de creación, con datos y sha256 nuevos;
+  - el PDF anterior se elimina tras confirmar la transacción y la descarga devuelve el nuevo con el cliente corregido;
+  - reintento idempotente; un fallo de subida revierte la edición y conserva el PDF anterior;
+  - 409 con sha256 desactualizado o cuando ya existe R2; 400 al enviar la edición a `/quotes/issue` o con otra cotización; 403 sin QUOTER;
+  - el trigger impide actualizar una revisión que no es la última, cambiar su número y eliminarla;
+  - `creator_name` en la lista y orden `sort=creator`.
+- **Frontend:** pasaron Prettier, ESLint, las 27 pruebas y la compilación de Vite.
+- **Chrome con Playwright,** con func y Vite en puertos 7072/5174 contra `lab_lc_v13_ui_test` migrada a 14:
+  - Se emitió COT-26-105 R1. «Editar» aparece solo en la última revisión y el editor muestra «Rev. 1 · edición».
+  - Se cambió el cliente, se añadió «Contenido de Humedad» desde el tarifario y se guardó tras confirmar el aviso de reemplazo.
+  - El historial sigue con una sola revisión R1, con el cliente y total nuevos y «Editada por Administrador del piloto · fecha».
+  - El PDF descargado (`COT-26-105-R1.pdf`) contiene el cliente corregido y el ensayo añadido, no el cliente original. En el almacenamiento local de la cotización queda un único PDF.
+  - La lista muestra la columna «Cotizador».
+- **Pendiente:** ejecutar SQL12 en la base real (con respaldo) y publicar api y client; repetir la prueba en Azure, incluida la eliminación del blob reemplazado.
+
 ## Método pendiente oculto y columnas redimensionables (esquema 13 sin cambios)
 
 - **Backend:** pasaron 126 pruebas en `lab_lc_v13_unit_test` y Ruff. La exportación PDF/xlsx muestra un método real (ASTM D2216) y omite «Por confirmar con laboratorio».
