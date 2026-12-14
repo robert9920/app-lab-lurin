@@ -238,6 +238,8 @@ export default function RequestDetail() {
                       <tr>
                         {[
                           ["sample", "Muestra"],
+                          ["sampled", "Fecha / hora muestreo"],
+                          ["coordinates", "Coordenadas (Este / Norte)"],
                           ["material", "Material / cantidad"],
                           ["assays", "Ensayos solicitados"],
                           ["condition", "Recepción"],
@@ -258,13 +260,22 @@ export default function RequestDetail() {
                     <tbody>
                       {!r.samples.length && (
                         <tr>
-                          <td colSpan={5}>
+                          <td colSpan={7}>
                             Todavía no has registrado muestras.
                           </td>
                         </tr>
                       )}
                       {sortRows(r.samples, sampleSort, {
                         sample: { value: (s) => s.client_code },
+                        sampled: {
+                          value: (s) =>
+                            s.sampled_date &&
+                            s.sampled_date + "T" + (s.sampled_time || ""),
+                        },
+                        coordinates: {
+                          value: (s) => s.easting ?? s.northing,
+                          type: "number",
+                        },
                         material: { value: (s) => s.material },
                         assays: { value: (s) => sampleAssays(r, s) },
                         condition: {
@@ -277,12 +288,22 @@ export default function RequestDetail() {
                           <td>
                             <b>{s.client_code || "Muestra sin definir"}</b>
                             <small className="block">{s.borehole}</small>
-                            {s.sampled_date && (
+                          </td>
+                          <td>
+                            {s.sampled_date
+                              ? fmtDate(s.sampled_date)
+                              : "Sin dato"}
+                            {s.sampled_time && (
                               <small className="block">
-                                Muestreo: {fmtDate(s.sampled_date)}{" "}
-                                {s.sampled_time?.slice(0, 5)}
+                                {s.sampled_time.slice(0, 5)}
                               </small>
                             )}
+                          </td>
+                          <td>
+                            Este: {s.easting ?? "Sin dato"}
+                            <small className="block">
+                              Norte: {s.northing ?? "Sin dato"}
+                            </small>
                           </td>
                           <td>
                             {s.material || "Tipo sin definir"}
@@ -297,12 +318,6 @@ export default function RequestDetail() {
                                   ? "Sin dato"
                                   : Number(s.depth_to).toFixed(2)}{" "}
                                 m
-                              </small>
-                            )}
-                            {(s.easting != null || s.northing != null) && (
-                              <small className="block">
-                                Coordenadas Este: {s.easting ?? "Sin dato"} ·
-                                Norte: {s.northing ?? "Sin dato"}
                               </small>
                             )}
                             <small className="block">

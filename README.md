@@ -46,7 +46,7 @@ El acceso sigue usando contraseña Argon2id, sesiones opacas y CSRF. El administ
 
 1. En Administración, concede **Cotizador** (`QUOTER`) a quienes usarán el módulo. ADMIN y MANAGER no tienen acceso comercial por sí solos. Configura el cargo de cada usuario y el RUC en la empresa si quieres precargar estos datos.
 2. En **Cotizaciones → Reglas**, revisa el prefijo y el último correlativo. La emisión no requiere ninguna confirmación previa. Los valores iniciales son `COT-26-` y `104`; con `0`, la próxima cotización será `COT-26-001`. Las reglas son compartidas y quedan auditadas. El último correlativo puede bajar, pero no por debajo del mayor número ya emitido con ese prefijo, para no repetir códigos.
-3. En **Nueva cotización**, selecciona una solicitud abierta con ensayos aprobados o inicia una directa. Para una vinculada, selecciona los ensayos por muestra y añade servicios si corresponde. Las directas permiten partidas del tarifario y tercerización EXT con costo de proveedor, método y descripción. El costo, margen, precio piso y motivo interno no aparecen en el PDF.
+3. En **Nueva cotización**, selecciona una solicitud abierta con ensayos aprobados o inicia una directa. Para una vinculada, selecciona los ensayos por muestra y añade servicios si corresponde. Las directas permiten partidas del tarifario y tercerización EXT con costo de proveedor, método, descripción, plazo y cantidad, todos opcionales. Sin costo, el precio es 0. La cantidad admite 0 o vacía; en ese caso el importe es 0 y el PDF deja la cantidad en blanco. El costo, margen, precio piso y motivo interno no aparecen en el PDF.
 4. Completa cliente, fecha, muestras, masa mínima y plazo. **Calcular** muestra el resultado en USD con IGV, vigencia, masas de referencia y sugerencias de preparación/eliminación. El plazo máximo de las partidas más los días por muestra adicional se redondea hacia arriba. Puedes ajustar el plazo declarado. Las excepciones de descuento o precio piso requieren confirmación y motivo.
 5. **Emitir PDF** guarda la revisión y abre el historial compartido. Descarga el documento para enviarlo por el canal habitual. Las revisiones mantienen el número de la serie y guardan todos los valores de emisión y su PDF privado. Cambiar precios o reglas solo afecta futuras emisiones. El módulo es independiente de aprobación técnica, recepción, ejecución y cierre.
 
@@ -56,7 +56,7 @@ El catálogo conserva sus códigos y precios. SQL08 aporta datos técnicos de 53
 
 ### Autenticación y límites de la API
 
-Credencial de sesión opaca en cookie `HttpOnly`, `SameSite=Lax` y `Secure` en Azure. PostgreSQL valida vigencia, usuario activo y rol. Las escrituras requieren origen exacto y `X-CSRF-Token`. App Service agrega la Function Key en el proxy, fuera del navegador. La clave de Functions protege el acceso al servicio, mientras que la sesión y los permisos protegen los datos por usuario.
+Credencial de sesión opaca en cookie `HttpOnly`, `SameSite=Lax` y `Secure` en Azure. PostgreSQL valida vigencia, usuario activo y rol. La sesión es persistente y no caduca por inactividad. Termina al cerrar sesión o al revocarse, es decir, al editar el usuario, cambiar su contraseña o desactivarlo. La actividad y cada carga de la aplicación renuevan la cookie y el límite técnico de 400 días, que es el máximo que admiten los navegadores. `SESSION_IDLE_MINUTES` y `SESSION_HOURS` ya no se usan. Las escrituras requieren origen exacto y `X-CSRF-Token`. App Service agrega la Function Key en el proxy, fuera del navegador. La clave de Functions protege el acceso al servicio, mientras que la sesión y los permisos protegen los datos por usuario.
 
 | Nivel | Cupo inicial |
 |---|---|
@@ -187,8 +187,6 @@ Abrir **http://localhost:5173**. Vite reenvía `/api` a 127.0.0.1:7071. El orige
 | UPLOAD_DIR | Solo local: api/.local/uploads por defecto, fuera del frontend. |
 | STORAGE_ACCOUNT_URL | Solo Azure: https://CUENTA.blob.core.windows.net. |
 | STORAGE_CONTAINER | Contenedor privado lab-informes. |
-| SESSION_IDLE_MINUTES | 30 por defecto. |
-| SESSION_HOURS | 8 por defecto. |
 | FUNCTIONS_WORKER_RUNTIME | python, para Functions local; runtime Flex configurado en el recurso. |
 | AzureWebJobsStorage | Host de Functions; vacío en desarrollo exclusivamente HTTP, configuración propia en Azure. |
 
@@ -209,7 +207,7 @@ No ejecutar estos GRANT sin sustituir la cuenta real. También puede utilizarse 
 ## Solicitudes y trabajo del laboratorio
 
 - **Datos generales:** proyecto solo para la empresa interna; distrito, provincia y departamento obligatorios. Fecha objetivo entrega resultados, fecha estimada arribo muestra e indicaciones opcionales. No existe nombre/título de solicitud; se identifica mediante su código. Las coordenadas se declaran por muestra, ambas opcionales e independientes. No se asume zona UTM ni sistema geodésico a partir de estos números.
-- **Matriz de muestras:** una fila por muestra, hasta 200. Calicata/sondaje, profundidades, coordenadas y observaciones opcionales; Muestra y Tipo de muestra obligatorios. Recipientes: entero positivo o desconocido; peso: kg positivo, máximo un decimal o desconocido. Añadir ensayo abre un selector por nombre/código/método y categoría, con métodos visibles, solo ensayos activos y selección múltiple. Se reutiliza en Solicitar ensayos y para varias muestras; las selecciones revisadas siguen protegidas. Máximo 40 ensayos por muestra. Duplicación y pegado tabulado desde Excel conservados. Orden del pegado: calicata/sondaje, muestra, profundidad inicial, profundidad final, tipo, recipientes, peso, observaciones, coordenadas este, coordenadas norte; las dos últimas celdas pueden omitirse. No se importan automáticamente los Excel originales.
+- **Matriz de muestras:** una fila por muestra, hasta 200. Calicata/sondaje, profundidades, coordenadas y observaciones opcionales; Muestra y Tipo de muestra obligatorios. Recipientes: entero positivo o desconocido; peso: kg positivo, máximo un decimal o desconocido. Añadir ensayo abre un selector por nombre/código/método y categoría, con métodos visibles, solo ensayos activos y selección múltiple. Se reutiliza en Solicitar ensayos y para varias muestras; las selecciones revisadas siguen protegidas. Máximo 40 ensayos por muestra. Cada columna de ensayo muestra el nombre en horizontal y el método debajo, si lo tiene. El valor inicial del catálogo «Por confirmar con laboratorio» se trata como método sin definir: no se muestra en la matriz ni en las exportaciones. El ancho de cada columna se ajusta arrastrando el borde derecho de su cabecera, o con las flechas izquierda/derecha cuando el borde tiene el foco. El doble clic restablece el ancho. Las columnas fijas (Fila, Calicata/sondaje y Muestra) se recolocan según los anchos elegidos. Los anchos solo duran mientras la página sigue abierta y no se guardan. Tiene dos botones pequeños: «Asignar a todas» y «Quitar columna», que retira el ensayo de todas las muestras y no está disponible si ya hay una revisión. Se conserva la duplicación de filas y se retiró el pegado desde Excel. «Exportar PDF» y «Exportar Excel» descargan la tabla tal como está en pantalla, aunque no esté guardada, mediante `POST /sample-matrix/{pdf|xlsx}` (solo CLIENT). El servidor genera el PDF con ReportLab y el .xlsx con la biblioteca estándar de Python.
 - **Envío:** se admiten muestras sin ensayos. La etapa interna es WAITING_ASSAYS si alguna muestra carece de ensayos o SUBMITTED cuando todas los tienen. Estas etapas controlan envío, privacidad y recepción; no son el Estado Solicitud visible. Los conteos muestran por separado revisiones pendientes y muestras sin ensayos.
 - **Edición antes de aprobar:** el autor CLIENT puede editar antes de aprobación, también después de enviar. Desde el envío, el proyecto no cambia. Una muestra recibida conserva su identidad y datos declarados: no se elimina ni se modifica; se pueden incorporar ensayos después. Cambios concurrentes devuelven conflicto para recargar antes de reintentar.
 - **Recepción:** jefatura recibe solicitudes enviadas, incluso pendientes de ensayos. TECH recibe solo muestras asignadas de solicitudes aprobadas. Recipientes y peso recibidos son datos independientes de los declarados; fecha/hora y transporte se aplican al grupo seleccionado. Recepciones parciales y correcciones mantienen historial y motivo.
@@ -415,24 +413,26 @@ Escala central: --text-brand = 11px; --text-tiny = 12px; --text-small = 13px; --
 | `.portal-header .brand span` | General | `--text-brand` | 11px | [1702](client/src/styles.css#L1702) |
 | `.workspace-nav a` | General | `--text-control` | 14px | [1719](client/src/styles.css#L1719) |
 | `.sample-matrix th` | General | `--text-small` | 13px | [1903](client/src/styles.css#L1903) |
-| `.sample-matrix textarea` | General | `--text-control` | 14px | [1954](client/src/styles.css#L1954) |
-| `.portal-header .user-block b` | `@media (max-width: 600px)` | `--text-small` | 13px | [2166](client/src/styles.css#L2166) |
-| `.portal-header .user-block small` | `@media (max-width: 600px)` | `--text-tiny` | 12px | [2169](client/src/styles.css#L2169) |
-| `.steps button` | `@media (max-width: 600px)` | `--text-small` | 13px | [2183](client/src/styles.css#L2183) |
-| `.portal-header .brand span` | General | `--text-brand` | 11px | [2223](client/src/styles.css#L2223) |
-| `.workspace footer` | General | `--text-tiny` | 12px | [2226](client/src/styles.css#L2226) |
-| `.table-scroll thead th` | General | `--text-control` | 14px | [2271](client/src/styles.css#L2271) |
-| `.external-service` | General | `--text-small` | 13px | [2330](client/src/styles.css#L2330) |
-| `.loading-state` | General | `--text-control` | 14px | [2389](client/src/styles.css#L2389) |
-| `.select-clear` | General | `--text-heading` | 20px | [2422](client/src/styles.css#L2422) |
-| `.select-popover [role="option"]` | General | `--text-control` | 14px | [2442](client/src/styles.css#L2442) |
-| `.select-popover p` | General | `--text-small` | 13px | [2458](client/src/styles.css#L2458) |
-| `.work-hint` | General | `--text-small` | 13px | [2573](client/src/styles.css#L2573) |
-| `.numeric-buttons button` | General | `--text-control` | 14px | [2649](client/src/styles.css#L2649) |
-| `.economic-stats .stat-card strong` | General | `--text-title` | 32px | [3039](client/src/styles.css#L3039) |
-| `.income-months strong` | General | `--text-small` | 13px | [3051](client/src/styles.css#L3051) |
-| `.photo-sample dt` | General | `--text-small` | 13px | [3172](client/src/styles.css#L3172) |
-| `.sample-toolbar` | General | `--text-control` | 14px | [3247](client/src/styles.css#L3247) |
+| `.sample-matrix textarea` | General | `--text-control` | 14px | [1984](client/src/styles.css#L1984) |
+| `.assay-column .assay-name` | General | `--text-tiny` | 12px | [2008](client/src/styles.css#L2008) |
+| `.assay-column .assay-method` | General | `--text-brand` | 11px | [2015](client/src/styles.css#L2015) |
+| `.portal-header .user-block b` | `@media (max-width: 600px)` | `--text-small` | 13px | [2235](client/src/styles.css#L2235) |
+| `.portal-header .user-block small` | `@media (max-width: 600px)` | `--text-tiny` | 12px | [2238](client/src/styles.css#L2238) |
+| `.steps button` | `@media (max-width: 600px)` | `--text-small` | 13px | [2252](client/src/styles.css#L2252) |
+| `.portal-header .brand span` | General | `--text-brand` | 11px | [2292](client/src/styles.css#L2292) |
+| `.workspace footer` | General | `--text-tiny` | 12px | [2295](client/src/styles.css#L2295) |
+| `.table-scroll thead th` | General | `--text-control` | 14px | [2340](client/src/styles.css#L2340) |
+| `.external-service` | General | `--text-small` | 13px | [2399](client/src/styles.css#L2399) |
+| `.loading-state` | General | `--text-control` | 14px | [2458](client/src/styles.css#L2458) |
+| `.select-clear` | General | `--text-heading` | 20px | [2491](client/src/styles.css#L2491) |
+| `.select-popover [role="option"]` | General | `--text-control` | 14px | [2511](client/src/styles.css#L2511) |
+| `.select-popover p` | General | `--text-small` | 13px | [2527](client/src/styles.css#L2527) |
+| `.work-hint` | General | `--text-small` | 13px | [2642](client/src/styles.css#L2642) |
+| `.numeric-buttons button` | General | `--text-control` | 14px | [2718](client/src/styles.css#L2718) |
+| `.economic-stats .stat-card strong` | General | `--text-title` | 32px | [3108](client/src/styles.css#L3108) |
+| `.income-months strong` | General | `--text-small` | 13px | [3120](client/src/styles.css#L3120) |
+| `.photo-sample dt` | General | `--text-small` | 13px | [3236](client/src/styles.css#L3236) |
+| `.sample-toolbar` | General | `--text-control` | 14px | [3311](client/src/styles.css#L3311) |
 
 Regenerar este inventario después de cambiar CSS: `node scripts/export_typography.mjs` (requiere las dependencias instaladas de client). Las fuentes del PDF son independientes: `api/services/documents.py`, función `render_labels`; no se cambian con el CSS web.
 <!-- TYPOGRAPHY:END -->
@@ -604,8 +604,8 @@ Sesiones opacas revocables. El token original solo vive en la cookie del navegad
 | `hash_token` | `text` | Sí | `Sin valor; debe suministrarse` | PK | SHA-256 del token opaco de sesión; clave primaria, no utilizable como cookie. |
 | `usuario_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Usuario al que pertenece el acceso o la sesión. |
 | `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
-| `ultimo_acceso` | `timestamptz` | Sí | `now()` | — | Último acceso autenticado; determina la caducidad por inactividad. |
-| `vence_en` | `timestamptz` | Sí | `Sin valor; debe suministrarse` | — | Caducidad absoluta de la sesión. |
+| `ultimo_acceso` | `timestamptz` | Sí | `now()` | — | Último acceso autenticado; se actualiza como máximo una vez por minuto y renueva la sesión. |
+| `vence_en` | `timestamptz` | Sí | `Sin valor; debe suministrarse` | — | Límite técnico de 400 días que se renueva con la actividad; la sesión termina al cerrar sesión o al revocarse. |
 
 ### limites_intentos
 

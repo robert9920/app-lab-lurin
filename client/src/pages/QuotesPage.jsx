@@ -1061,10 +1061,7 @@ function Editor({ prepared, catalog }) {
                                     <input
                                       type={type}
                                       maxLength={max}
-                                      required={key !== "max_days"}
-                                      min={
-                                        type === "number" ? "0.01" : undefined
-                                      }
+                                      min={type === "number" ? "0" : undefined}
                                       step={
                                         type === "number" ? "0.01" : undefined
                                       }
@@ -1098,10 +1095,10 @@ function Editor({ prepared, catalog }) {
                               <input
                                 aria-label={"Cantidad partida " + (i + 1)}
                                 type="number"
-                                min="1"
+                                min={line.source === "EXT" ? "0" : "1"}
                                 max="100000"
                                 step="1"
-                                required
+                                required={line.source !== "EXT"}
                                 value={line.quantity ?? ""}
                                 disabled={!!busy}
                                 onChange={(e) =>

@@ -102,8 +102,8 @@ MEANINGS = {
     "detail": "Datos estructurados del cambio, por ejemplo valores anteriores y posteriores; solo se muestran al personal interno.",
     "internal": "true restringe el evento al personal interno. false permite verlo a los clientes del proyecto.",
     "token_hash": "SHA-256 del token opaco de sesión; clave primaria, no utilizable como cookie.",
-    "last_seen": "Último acceso autenticado; determina la caducidad por inactividad.",
-    "expires_at": "Caducidad absoluta de la sesión.",
+    "last_seen": "Último acceso autenticado; se actualiza como máximo una vez por minuto y renueva la sesión.",
+    "expires_at": "Límite técnico de 400 días que se renueva con la actividad; la sesión termina al cerrar sesión o al revocarse.",
     "key": "SHA-256 de la clave del límite (actualmente correo normalizado para login); no guarda la contraseña.",
     "count": "Intentos consumidos en la ventana vigente.",
     "window_start": "Inicio de la ventana del límite; se renueva al vencer.",
@@ -444,6 +444,7 @@ def export_openapi():
         "quotes/rules": QuoteRules,
         "quotes/calculate": QuoteInput,
         "quotes/issue": QuoteIssue,
+        "sample-matrix/{format}": v.SampleMatrixExport,
     }
     strict_edit = v.RequestEdit.model_json_schema(
         ref_template="#/components/schemas/{model}"
@@ -1092,6 +1093,18 @@ def export_openapi():
                             "schema": {"type": "string", "format": "binary"}
                         }
                     }
+            if route == "sample-matrix/{format}":
+                op["description"] = (
+                    "CLIENT: exporta la matriz de muestras y ensayos del formulario, guardada o no, en PDF (format=pdf) o Excel (format=xlsx). "
+                    "Los nombres y métodos de los ensayos se toman del catálogo."
+                )
+                op["responses"]["200"]["content"] = {
+                    media: {"schema": {"type": "string", "format": "binary"}}
+                    for media in (
+                        "application/pdf",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    )
+                }
             spec["paths"].setdefault("/" + route, {})[method] = op
     schemas = spec["components"]["schemas"]
     for name in ("Sample", "SampleEdit", "ReceivedSampleView"):

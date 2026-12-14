@@ -49,7 +49,11 @@ def login(db, req):
 @endpoint
 def current_session(db, req):
     user = session(db, req, track_activity=False)
-    return {"user": public_user(user), "csrf": csrf_for(token_from(req))}
+    token = token_from(req)
+    # Renew the persistent cookie each time the application loads.
+    return json_response(
+        {"user": public_user(user), "csrf": csrf_for(token)}, headers={"Set-Cookie": cookie_header(token)}
+    )
 
 
 @bp.route(route="auth/logout", methods=["POST"])

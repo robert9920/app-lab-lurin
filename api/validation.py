@@ -70,6 +70,34 @@ class RequestEdit(RequestCreate, Version):
     pass
 
 
+class MatrixRow(Model):
+    """Raw cells of the sample matrix; a draft can still hold incomplete values."""
+
+    borehole: str = Field(default="", max_length=100)
+    client_code: str = Field(default="", max_length=300)
+    depth_from: str = Field(default="", max_length=30)
+    depth_to: str = Field(default="", max_length=30)
+    material: str = Field(default="", max_length=100)
+    sampled_date: str = Field(default="", max_length=20)
+    sampled_time: str = Field(default="", max_length=20)
+    quantity: str = Field(default="", max_length=30)
+    weight: str = Field(default="", max_length=30)
+    easting: str = Field(default="", max_length=30)
+    northing: str = Field(default="", max_length=30)
+    notes: str = Field(default="", max_length=3000)
+    assay_ids: list[UUID] = Field(default_factory=list, max_length=40)
+
+
+class SampleMatrixExport(Model):
+    code: str = Field(default="", max_length=30)
+    project: str = Field(default="", max_length=200)
+    district: str = Field(default="", max_length=100)
+    province: str = Field(default="", max_length=100)
+    department: str = Field(default="", max_length=100)
+    assay_columns: list[UUID] = Field(default_factory=list, max_length=200)
+    samples: list[MatrixRow] = Field(default_factory=list, max_length=200)
+
+
 class DraftSample(Sample):
     client_code: str | None = None
     material: str | None = Field(default=None, max_length=100)

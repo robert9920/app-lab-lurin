@@ -73,6 +73,27 @@ export async function fetchPdf(path, name, preview = false) {
     throw error;
   }
 }
+export async function postDownload(path, payload, name, type) {
+  let data;
+  try {
+    ({ data } = await api.post(path, payload, { responseType: "blob" }));
+  } catch (error) {
+    // Blob responses hide the JSON error message expected by messageOf.
+    if (error.response?.data instanceof Blob)
+      try {
+        error.response.data = JSON.parse(await error.response.data.text());
+      } catch {
+        error.response.data = {};
+      }
+    throw error;
+  }
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 export function download(id, name, preview = false) {
   return fetchPdf(`/reports/${id}/download`, name, preview);
 }

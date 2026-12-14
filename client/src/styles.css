@@ -1931,6 +1931,36 @@ dd {
   z-index: 4;
   background: #faf4f5;
 }
+.sample-matrix .col-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  z-index: 1;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sample-matrix .col-resizer::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 3px;
+  width: 1px;
+  background: transparent;
+}
+.sample-matrix .col-resizer:is(:hover, :focus-visible)::after {
+  width: 2px;
+  background: #b51d2a;
+}
+.sample-matrix .col-resizer:focus-visible {
+  outline: none;
+}
+body.resizing-columns {
+  cursor: col-resize;
+  user-select: none;
+}
 .sample-matrix input:not([type="checkbox"]) {
   min-height: 36px;
   padding: 8px;
@@ -1955,19 +1985,58 @@ dd {
 }
 .sample-matrix .assay-column,
 .sample-matrix .assay-cell {
-  width: 66px;
-  min-width: 66px;
+  width: 100px;
+  min-width: 100px;
   text-align: center;
   vertical-align: middle;
 }
-.assay-column span {
-  display: block;
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  text-align: left;
-  max-height: 150px;
-  margin: 0 auto 8px;
-  line-height: 1.2;
+.sample-matrix .assay-column {
+  vertical-align: bottom;
+  padding: 6px 3px;
+}
+.request-form .sample-matrix th.assay-column :is(.assay-name, .assay-method) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  line-height: 1.25;
+}
+.assay-column .assay-name {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-size: var(--text-tiny);
+}
+.assay-column .assay-method {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  margin-top: 3px;
+  color: #647087;
+  font-size: var(--text-brand);
+  font-weight: 400;
+  font-style: italic;
+}
+.assay-column .assay-tools {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+.assay-column .assay-tools .icon-btn {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e3d3d8;
+  background: white;
+}
+.assay-column .assay-tools .icon-btn:hover:not(:disabled) {
+  background: #f0f2f6;
+}
+.assay-column .assay-tools .icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .sample-matrix tfoot :is(th, td) {
   background: #faf4f5;
@@ -3146,14 +3215,9 @@ fieldset.request-form {
   margin-bottom: 0;
 }
 .request-form .sample-matrix th.assay-column {
-  min-width: 11rem;
-  width: 13rem;
+  min-width: 100px;
+  width: 100px;
   overflow-wrap: anywhere;
-}
-.request-form .sample-matrix th.assay-column button {
-  white-space: nowrap;
-  width: max-content;
-  max-width: none;
 }
 .photo-upload-card {
   padding: 0.85rem 1rem;

@@ -36,6 +36,4 @@ def settings():
         "storage_mode": mode,
         "upload_dir": upload_dir,
         "cookie": "lab_session",
-        "idle_minutes": int(os.getenv("SESSION_IDLE_MINUTES", "30")),
-        "session_hours": int(os.getenv("SESSION_HOURS", "8")),
     }

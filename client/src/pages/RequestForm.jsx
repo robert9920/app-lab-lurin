@@ -9,30 +9,25 @@ import {
   syncPhotos,
 } from "../components/RequestPhotos";
 import { getEditor, forgetEditor } from "../services/editorSession";
+import { knownMethod } from "../services/assaySelection";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import {
   Plus,
   Copy,
   Trash2,
-  ClipboardPaste,
   ArrowLeft,
   Check,
+  CheckCheck,
+  FileDown,
+  FileSpreadsheet,
 } from "lucide-react";
-import { api, messageOf } from "../services/api";
-import {
-  PageHead,
-  Button,
-  Field,
-  ErrorBox,
-  Modal,
-  Loading,
-} from "../components/ui";
+import { api, messageOf, postDownload } from "../services/api";
+import { PageHead, Button, Field, ErrorBox, Loading } from "../components/ui";
 import ProjectSelect from "../components/ProjectSelect";
 import { useAuth } from "../context/AuthContext";
 import {
   blankSample,
-  parseSamples,
   prepareSample,
   sampleErrors,
   draftRows,
@@ -90,6 +85,52 @@ function SampleValueInput({ kind, ...props }) {
     <input {...props} />
   );
 }
+// Drag the right edge of a header to resize its column; double click restores it.
+function ColumnResizer({ name, onResize, onReset }) {
+  function start(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget;
+    const startX = e.clientX;
+    const startWidth = handle.parentElement.getBoundingClientRect().width;
+    handle.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing-columns");
+    const move = (event) => onResize(startWidth + event.clientX - startX);
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      document.body.classList.remove("resizing-columns");
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+  return (
+    <span
+      className="col-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={"Ajustar ancho de " + name}
+      title="Arrastra para ajustar el ancho. Doble clic para restablecerlo."
+      tabIndex={0}
+      onPointerDown={start}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onReset();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const width =
+          e.currentTarget.parentElement.getBoundingClientRect().width;
+        onResize(width + (e.key === "ArrowRight" ? 10 : -10));
+      }}
+    />
+  );
+}
+const minimumWidth = (key) => (key === "row" ? 36 : key === "notes" ? 190 : 60);
 export default function RequestForm() {
   const { id } = useParams();
   return <RequestFormEditor key={id || "new"} id={id} />;
@@ -130,9 +171,10 @@ function RequestFormEditor({ id }) {
     [step, setStep] = useState(editor.step || 0),
     [error, setError] = useErrorNotice(),
     [busy, setBusy] = useState(false),
-    [paste, setPaste] = useState(false),
-    [text, setText] = useState(""),
+    [exporting, setExporting] = useState(""),
+    [code, setCode] = useState(""),
     [picker, setPicker] = useState(null),
+    [widths, setWidths] = useState({}),
     [showErrors, setShowErrors] = useState(false);
   useEffect(() => {
     Promise.all([
@@ -159,6 +201,7 @@ function RequestFormEditor({ id }) {
           editor.version ??= d.version;
           editor.rid = d.id;
           editor.ids ??= new Set(d.samples.map((s) => s.id));
+          setCode(d.code || "");
           setStatus(d.status);
           setInternal(d.is_internal);
           const f = {};
@@ -414,6 +457,90 @@ function RequestFormEditor({ id }) {
       ),
     }));
   }
+  function resizeColumn(key, value) {
+    setWidths((w) => ({
+      ...w,
+      [key]: Math.round(Math.min(600, Math.max(minimumWidth(key), value))),
+    }));
+  }
+  function resetColumn(key) {
+    setWidths((w) => {
+      const next = { ...w };
+      delete next[key];
+      return next;
+    });
+  }
+  // Inline widths override the stylesheet; frozen columns follow the widths before them.
+  function colStyle(key, index) {
+    const style = widths[key]
+      ? { width: widths[key], minWidth: widths[key] }
+      : {};
+    if (index === 1 && widths.row) style.left = widths.row;
+    if (index === 2 && (widths.row || widths.borehole))
+      style.left = (widths.row || 44) + (widths.borehole || 150);
+    return style;
+  }
+  const resizer = (key, name) => (
+    <ColumnResizer
+      name={name}
+      onResize={(value) => resizeColumn(key, value)}
+      onReset={() => resetColumn(key)}
+    />
+  );
+  function removeColumn(aid) {
+    const name = catalog.find((a) => a.id === aid)?.name || "este ensayo";
+    if (
+      status !== "DRAFT" &&
+      form.samples.some((s) => s.id && s.assay_ids.includes(aid)) &&
+      !window.confirm(`¿Quitar la columna y retirar ${name} de las muestras?`)
+    )
+      return;
+    setForm((f) => ({
+      ...f,
+      assay_columns: f.assay_columns.filter((a) => a !== aid),
+      samples: f.samples.map((s) =>
+        s.assay_ids.includes(aid)
+          ? { ...s, assay_ids: s.assay_ids.filter((a) => a !== aid) }
+          : s,
+      ),
+    }));
+  }
+  async function exportMatrix(kind) {
+    setExporting(kind);
+    setError("");
+    try {
+      await postDownload(
+        "/sample-matrix/" + kind,
+        {
+          code,
+          project: internal ? form.project_id : "Cliente externo",
+          district: form.district,
+          province: form.province,
+          department: form.department,
+          assay_columns: form.assay_columns,
+          samples: form.samples.filter(hasSampleData).map((s) => ({
+            ...Object.fromEntries(
+              [...columns.map(([k]) => k), "notes"].map((k) => [
+                k,
+                String(s[k] ?? ""),
+              ]),
+            ),
+            assay_ids: s.assay_ids.filter((a) =>
+              form.assay_columns.includes(a),
+            ),
+          })),
+        },
+        `muestras-${code || "borrador"}.${kind}`,
+        kind === "pdf"
+          ? "application/pdf"
+          : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setExporting("");
+    }
+  }
   if (!ready) return <Loading>Cargando solicitud y catálogo…</Loading>;
   if (assaysRequest)
     return <AssaysEditor request={assaysRequest} catalog={catalog} />;
@@ -536,9 +663,21 @@ function RequestFormEditor({ id }) {
             <div className="card-title">
               <h2>Muestras y ensayos</h2>
               <div className="actions">
-                <Button onClick={() => setPaste(true)}>
-                  <ClipboardPaste size={16} />
-                  Pegar Excel
+                <Button
+                  busy={exporting === "pdf"}
+                  disabled={!!exporting}
+                  onClick={() => exportMatrix("pdf")}
+                >
+                  <FileDown size={16} />
+                  Exportar PDF
+                </Button>
+                <Button
+                  busy={exporting === "xlsx"}
+                  disabled={!!exporting}
+                  onClick={() => exportMatrix("xlsx")}
+                >
+                  <FileSpreadsheet size={16} />
+                  Exportar Excel
                 </Button>
                 <Button onClick={() => setPicker(true)}>Añadir ensayo</Button>
                 <Button
@@ -564,45 +703,95 @@ function RequestFormEditor({ id }) {
               <table>
                 <thead>
                   <tr>
-                    <th>Fila</th>
-                    {columns.map(([k, l]) => (
-                      <th key={k}>{l}</th>
-                    ))}
-                    {form.assay_columns.map((aid) => (
-                      <th key={aid} className="assay-column">
-                        <span>{catalog.find((a) => a.id === aid)?.name}</span>
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={
-                            !catalog.some(
-                              (a) => a.id === aid && a.active !== false,
-                            )
-                          }
-                          onClick={() =>
-                            setAssay(
-                              aid,
-                              true,
-                              form.samples.map((_, i) => i),
-                            )
-                          }
-                        >
-                          Asignar a todas
-                        </button>
+                    <th style={colStyle("row", 0)}>
+                      Fila
+                      {resizer("row", "Fila")}
+                    </th>
+                    {columns.map(([k, l], index) => (
+                      <th key={k} style={colStyle(k, index + 1)}>
+                        {l}
+                        {resizer(k, l)}
                       </th>
                     ))}
-                    <th>Observaciones</th>
-                    <th>Acciones</th>
+                    {form.assay_columns.map((aid) => {
+                      const assay = catalog.find((a) => a.id === aid);
+                      const method = knownMethod(assay?.method);
+                      return (
+                        <th
+                          key={aid}
+                          className="assay-column"
+                          style={colStyle("assay:" + aid)}
+                        >
+                          <span className="assay-name" title={assay?.name}>
+                            {assay?.name}
+                          </span>
+                          {method && (
+                            <small className="assay-method" title={method}>
+                              {method}
+                            </small>
+                          )}
+                          <span className="assay-tools">
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Asignar a todas"
+                              aria-label={
+                                "Asignar " +
+                                (assay?.name || "ensayo") +
+                                " a todas las muestras"
+                              }
+                              disabled={
+                                !catalog.some(
+                                  (a) => a.id === aid && a.active !== false,
+                                )
+                              }
+                              onClick={() =>
+                                setAssay(
+                                  aid,
+                                  true,
+                                  form.samples.map((_, i) => i),
+                                )
+                              }
+                            >
+                              <CheckCheck size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Quitar columna"
+                              aria-label={
+                                "Quitar columna " + (assay?.name || "ensayo")
+                              }
+                              disabled={reviewedTasks.some(
+                                (t) => t.assay_id === aid,
+                              )}
+                              onClick={() => removeColumn(aid)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </span>
+                          {resizer("assay:" + aid, assay?.name || "ensayo")}
+                        </th>
+                      );
+                    })}
+                    <th style={colStyle("notes")}>
+                      Observaciones
+                      {resizer("notes", "Observaciones")}
+                    </th>
+                    <th style={colStyle("actions")}>
+                      Acciones
+                      {resizer("actions", "Acciones")}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {form.samples.map((s, i) => (
                     <tr key={s.id || s.row_key}>
-                      <td>
+                      <td style={colStyle("row", 0)}>
                         <small className="block">{i + 1}</small>
                       </td>
-                      {columns.map(([k, l]) => (
-                        <td key={k}>
+                      {columns.map(([k, l], index) => (
+                        <td key={k} style={colStyle(k, index + 1)}>
                           <SampleValueInput
                             kind={k}
                             aria-label={l + " · fila " + (i + 1)}
@@ -640,7 +829,11 @@ function RequestFormEditor({ id }) {
                         </td>
                       ))}
                       {form.assay_columns.map((aid) => (
-                        <td key={aid}>
+                        <td
+                          key={aid}
+                          className="assay-cell"
+                          style={colStyle("assay:" + aid)}
+                        >
                           <input
                             type="checkbox"
                             aria-label={
@@ -834,44 +1027,6 @@ function RequestFormEditor({ id }) {
             ])
           }
         />
-      )}
-      {paste && (
-        <Modal
-          title="Pegar muestras desde Excel"
-          onClose={() => setPaste(false)}
-        >
-          <div className="modal-body">
-            <p>Copia filas sin encabezados, en este orden:</p>
-            <p>
-              Calicata / sondaje · Muestra · Prof. inicial · Prof. final · Tipo
-              · Recipientes · Peso (kg) · Observaciones · Coordenadas Este ·
-              Coordenadas Norte · Fecha muestreo (AAAA-MM-DD) · Hora de Lima
-              (HH:MM)
-            </p>
-            <textarea
-              rows={8}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Celdas separadas por tabulaciones"
-            />
-            <Button
-              variant="primary"
-              disabled={!text.trim()}
-              onClick={() => {
-                const rows = parseSamples(text);
-                const current = form.samples.filter(hasSampleData);
-                if (current.length + rows.length > 200) {
-                  setError("Máximo 200 muestras por solicitud.");
-                  return;
-                }
-                setForm({ ...form, samples: [...current, ...rows] });
-                setPaste(false);
-              }}
-            >
-              Incorporar filas
-            </Button>
-          </div>
-        </Modal>
       )}
     </>
   );

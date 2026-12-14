@@ -4,15 +4,16 @@ from uuid import uuid4
 import azure.functions as func
 
 from blueprints.laboratory import SCOPE, page_result
-from database import one
+from database import one, rows
 from errors import AppError
-from http_helpers import endpoint, uid
+from http_helpers import body, endpoint, uid
 from security import laboratory_access, rate_limit, request_access, require_role, scope_params, session
 from services import documents as d
-from services import storage
+from services import sample_export, storage
 from services.common import audit, touch
 from services.filters import request_filters, sort_order
 from services.workflow import detail, require_approved
+from validation import SampleMatrixExport
 
 bp = func.Blueprint()
 REPORT_SORTS = {
@@ -118,6 +119,38 @@ def download(db, req):
     content = storage.get(doc["storage_key"])
     audit(db, u, "Informe consultado", doc["request_id"], {"report_id": doc["id"]})
     return pdf_response(content, doc["name"], req.params.get("inline") == "true")
+
+
+@bp.route(route="sample-matrix/{format}", methods=["POST"])
+@endpoint
+def export_sample_matrix(db, req):
+    u = session(db, req)
+    require_role(u, "CLIENT")
+    rate_limit(f"pdf-read:{u['id']}", maximum=30, minutes=1)
+    kind = req.route_params["format"]
+    if kind not in ("pdf", "xlsx"):
+        raise AppError(404, "Formato no disponible.")
+    data = body(req, SampleMatrixExport)
+    ids = list(dict.fromkeys(data.assay_columns))
+    found = {
+        a["id"]: a
+        for a in rows(db, "SELECT id,codigo,nombre,metodo FROM catalogo_ensayos WHERE id=ANY(:ids)", ids=ids)
+    }
+    if len(found) != len(ids):
+        raise AppError(404, "Ensayo no encontrado.")
+    assays = [found[i] for i in ids]
+    if kind == "pdf":
+        return pdf_response(sample_export.render_pdf(data, assays), "muestras.pdf")
+    return func.HttpResponse(
+        sample_export.render_xlsx(data, assays),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="muestras.xlsx"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+        },
+    )
 
 
 @bp.route(route="requests/{rid}/print/{kind}", methods=["GET"])

@@ -19,7 +19,7 @@ Guardar reinicia la Function App. Después, en las herramientas de red del naveg
 - El proxy reutiliza conexiones TLS hacia Functions mediante keep-alive.
 - El proxy comprime HTML, JS, CSS y JSON. El JS principal baja de unos 455 KB a 145 KB transferidos.
 - Los archivos `/assets` con hash se guardan en caché un año.
-- Cada petición registra el último acceso de la sesión como máximo una vez por minuto. La caducidad por inactividad de 30 min no cambia.
+- Cada petición registra el último acceso de la sesión como máximo una vez por minuto. Las sesiones son persistentes: no caducan por inactividad, solo al cerrar sesión o al revocarse.
 - El contador de límites usa una única sentencia en autocommit.
 - Cotizaciones reutiliza la caché de lectura como las demás listas.
 
@@ -241,8 +241,8 @@ Plantillas sin secretos en `docs/settings/functions.example.json` y `docs/settin
 | STORAGE_MODE | azure |
 | STORAGE_ACCOUNT_URL | https://CUENTA-INFORMES.blob.core.windows.net |
 | STORAGE_CONTAINER | lab-informes |
-| SESSION_IDLE_MINUTES | 30 |
-| SESSION_HOURS | 8 |
+
+`SESSION_IDLE_MINUTES` y `SESSION_HOURS` ya no se leen: las sesiones son persistentes, se renuevan con la actividad hasta un límite técnico de 400 días y terminan al cerrar sesión o al revocarse. Si existen en la Function App, se pueden eliminar.
 
 Codificar caracteres especiales de usuario/contraseña en la URL; nunca poner la URL en comandos compartidos, logs o capturas. Configurar secretos en variables privadas del servicio o referencias Key Vault. No subir local.settings.json. No definir UPLOAD_DIR en Azure. Mantener los ajustes generados para almacenamiento del host y Application Insights. Para esta instalación inicial usar la conexión protegida de almacenamiento del host generada por Azure; su acceso de red privado debe funcionar. Migrar ese host a identidad requiere sus roles específicos, no solo el permiso de informes.
 

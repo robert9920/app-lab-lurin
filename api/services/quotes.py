@@ -266,14 +266,15 @@ def calculate(db, data, rules=None, locking=False):
         else:
             if request:
                 raise AppError(400, "Las partidas EXT manuales están disponibles para cotizaciones directas.")
-            entry, qty = None, line.quantity
+            entry, qty = None, line.quantity or 0
         if entry:
             price = entry["price"]
             code, description, method = entry["service_code"] or entry["code"], entry["name"], entry["method"]
             is_service = bool(entry["service_code"])
             duration, mass, floor = entry["max_days"], entry["reference_mass_kg"], entry["floor_price"]
         else:
-            price = money(line.supplier_cost * (1 + rules["margen_externo"]))
+            cost = line.supplier_cost if line.supplier_cost is not None else Decimal(0)
+            price = money(cost * (1 + rules["margen_externo"]))
             code, description, method = "EXT", line.description, line.method
             is_service, duration, mass, floor = False, line.max_days, None, None
         unit_price = money(price * (1 - line.discount))
@@ -289,7 +290,7 @@ def calculate(db, data, rules=None, locking=False):
                 "method": method,
                 "kind": "SERVICE" if is_service else "ASSAY",
                 "unit": "servicio" if is_service else "ensayo",
-                "quantity": qty,
+                "quantity": line.quantity if line.source == "EXT" else qty,
                 "list_price": price,
                 "discount": line.discount,
                 "unit_price": unit_price,

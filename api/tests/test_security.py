@@ -77,13 +77,23 @@ def test_session_expiration_origin_and_project_scope(db, users):
         invoke("logout", "POST", {}, headers={**headers, "origin": "https://malicious.invalid"}).status_code
         == 403
     )
+    # Inactivity no longer ends a session: it only ends on logout, revocation or the technical limit.
     execute(
         db,
-        "UPDATE sesiones SET ultimo_acceso=now()-interval '31 minutes' WHERE usuario_id=:id",
+        "UPDATE sesiones SET ultimo_acceso=now()-interval '3 days',vence_en=now()+interval '1 hour' WHERE usuario_id=:id",
         id=users["cliente"]["id"],
     )
-    assert invoke("current_session", headers=headers).status_code == 401
-    headers = identity(db, users["cliente"])
+    renewed = invoke("current_session", headers=headers)
+    assert renewed.status_code == 200
+    assert "Max-Age=34560000" in renewed.headers["Set-Cookie"]
+    assert "HttpOnly" in renewed.headers["Set-Cookie"]
+    row = one(
+        db,
+        "SELECT ultimo_acceso>now()-interval '1 minute' recent,vence_en>now()+interval '399 days' extended"
+        " FROM sesiones WHERE usuario_id=:id",
+        id=users["cliente"]["id"],
+    )
+    assert row["recent"] and row["extended"]
     execute(
         db,
         "UPDATE sesiones SET vence_en=now()-interval '1 second' WHERE usuario_id=:id",

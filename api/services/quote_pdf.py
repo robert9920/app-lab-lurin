@@ -226,7 +226,8 @@ class Layout:
             )
             if service:
                 self.text(row["unit"], (columns[3] + columns[4]) / 2, center, align="center")
-            self.text(row["quantity"], (columns[-4] + columns[-3]) / 2, center, align="center")
+            quantity = "" if row["quantity"] is None else row["quantity"]
+            self.text(quantity, (columns[-4] + columns[-3]) / 2, center, align="center")
             self.text(usd(row["unit_price"]), columns[-2] - 4.2, center, align="right")
             self.text(usd(row["amount"]), columns[-1] - 4.2, center, align="right")
             self.y += height

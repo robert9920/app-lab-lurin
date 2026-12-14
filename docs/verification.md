@@ -1,5 +1,40 @@
 # Verificación del esquema 13
 
+## Método pendiente oculto y columnas redimensionables (esquema 13 sin cambios)
+
+- **Backend:** pasaron 126 pruebas en `lab_lc_v13_unit_test` y Ruff. La exportación PDF/xlsx muestra un método real (ASTM D2216) y omite «Por confirmar con laboratorio».
+- **Frontend:** pasaron Prettier, ESLint, las 27 pruebas (incluida la de `knownMethod`) y la compilación de Vite.
+- **Chrome con Playwright,** con func y Vite en puertos 7072/5174 contra `lab_lc_v13_ui_test`, donde LC-001 lleva el método «Por confirmar con laboratorio»:
+  - **Método:** «Contenido de Humedad» no muestra método y «Análisis Granulométrico…» muestra ASTM D6913. Los .pdf y .xlsx descargados no contienen el texto pendiente.
+  - **Arrastre** (cabecera y celdas cambian a la vez):
+    - ensayo: 100 → 180 px;
+    - Calicata/sondaje: 150 → 210 px;
+    - Muestra: 130 → 90 px;
+    - Observaciones: 210 → 310 px.
+  - **Columnas fijas:** con desplazamiento horizontal siguen contiguas y alineadas con su cabecera.
+  - **Restablecer y teclado:** el doble clic devuelve el ensayo a 100 px y la flecha derecha suma 10 px.
+- **Pendiente:** publicar el client (y la api, por la exportación) y repetir en Azure.
+
+
+- **Backend:** pasaron 126 pruebas en `lab_lc_v13_unit_test`, además de Ruff.
+  - Una sesión sigue respondiendo tras 3 días sin actividad. Renueva `vence_en` a 400 días y `/session` reenvía la cookie con `Max-Age` de 400 días. Con `vence_en` vencido devuelve 401.
+  - Una partida EXT vacía o con cantidad 0 calcula con importe 0 y se emite; el PDF es válido. CATALOG con cantidad 0 se rechaza.
+  - `POST /sample-matrix/{pdf|xlsx}`:
+    - el PDF es válido;
+    - el .xlsx tiene partes XML bien formadas, escapa `<&>` y guarda `=SUM(...)` como texto;
+    - devuelve 403 para quien no es CLIENT, 400 ante campos extra, 404 ante un ensayo inexistente o un formato no admitido y 401 sin sesión.
+- **Frontend:** pasaron Prettier, ESLint, las 26 pruebas y la compilación de Vite.
+- **Chrome con Playwright,** con func y Vite en puertos 7072/5174 contra `lab_lc_v13_ui_test`:
+  - La sesión siguió activa al recargar tras simular 2 días de inactividad.
+  - Matriz:
+    - las cabeceras de ensayo son horizontales, de 100 px, con el método debajo y dos botones de icono;
+    - «Quitar columna» pidió confirmación en una solicitud enviada y retiró la columna;
+    - «Pegar Excel» ya no aparece;
+    - «Exportar PDF» y «Exportar Excel» descargaron `muestras-SOL-DEMO-002.pdf/.xlsx`.
+  - Jefatura ve en «Resumen y muestras» las columnas «Fecha / hora muestreo» y «Coordenadas (Este / Norte)».
+  - En una cotización directa, una partida EXT sin datos calculó USD 0.00 y habilitó «Emitir PDF».
+- **Pendiente:** publicar api y client de forma coordinada y repetir en Azure. Las variables `SESSION_IDLE_MINUTES` y `SESSION_HOURS` ya no se usan y se pueden eliminar de la Function App.
+
 ## Numeración de cotizaciones sin confirmación previa (esquema 13 sin cambios)
 
 - Se retiró la casilla «Jefatura confirmó el prefijo y el último número emitido» de Cotizaciones → Reglas. La emisión ya no la exige y el cálculo ya no devuelve `numeration_confirmed`. La columna `numeracion_confirmada` sigue en la tabla sin uso, para no cambiar el esquema. La API rechaza con 400 un guardado de reglas que todavía la envíe.

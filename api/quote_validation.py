@@ -66,12 +66,12 @@ class QuoteLine(Model):
     source: Literal["APPROVED", "CATALOG", "EXT"]
     catalog_id: UUID | None = None
     task_ids: list[UUID] = Field(default_factory=list, max_length=1000)
-    quantity: int | None = Field(default=None, ge=1, le=100000, strict=True)
+    quantity: int | None = Field(default=None, ge=0, le=100000, strict=True)
     discount: Decimal = Field(default=Decimal(0), ge=0, le=1, decimal_places=4)
     description: str = Field(default="", max_length=600)
     method: str = Field(default="", max_length=200)
-    supplier_cost: Decimal | None = Field(default=None, ge=0.01, le=100000000, decimal_places=2)
-    max_days: Decimal | None = Field(default=None, ge=0.1, le=3650, decimal_places=2)
+    supplier_cost: Decimal | None = Field(default=None, ge=0, le=100000000, decimal_places=2)
+    max_days: Decimal | None = Field(default=None, ge=0, le=3650, decimal_places=2)
 
     @model_validator(mode="after")
     def valid_source(self):
@@ -82,14 +82,10 @@ class QuoteLine(Model):
             "APPROVED": self.catalog_id and self.task_ids and self.quantity is None and not external_fields,
             "CATALOG": self.catalog_id
             and not self.task_ids
-            and self.quantity is not None
+            and (self.quantity or 0) >= 1
             and not external_fields,
-            "EXT": not self.catalog_id
-            and not self.task_ids
-            and self.quantity is not None
-            and self.description
-            and self.method
-            and self.supplier_cost is not None,
+            # Every field of a third-party line is optional; an empty quantity counts as zero.
+            "EXT": not self.catalog_id and not self.task_ids,
         }
         if not valid[self.source] or len(set(self.task_ids)) != len(self.task_ids):
             raise ValueError("Revisa los campos de la partida y sus ensayos seleccionados.")

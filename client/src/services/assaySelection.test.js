@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableAssays, formatDepth } from "./assaySelection";
+import { availableAssays, formatDepth, knownMethod } from "./assaySelection";
 import {
   blankSample,
   parseSamples,
@@ -7,6 +7,16 @@ import {
   sampleErrors,
 } from "./samples";
 import { filterAdminRows } from "./admin";
+
+describe("Método visible del ensayo", () => {
+  it("oculta el método vacío o pendiente de confirmar", () => {
+    expect(knownMethod("ASTM D2216")).toBe("ASTM D2216");
+    expect(knownMethod("")).toBe("");
+    expect(knownMethod(null)).toBe("");
+    expect(knownMethod("Por confirmar con laboratorio")).toBe("");
+    expect(knownMethod("  POR CONFIRMAR CON LABORATORIO ")).toBe("");
+  });
+});
 
 describe("Esquema 8", () => {
   it("busca por nombre, código y método; solo habilitados y categoría combinada", () => {

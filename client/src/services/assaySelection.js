@@ -11,6 +11,12 @@ export function availableAssays(catalog, query = "", category = "") {
       ),
   );
 }
+// The catalog starts every assay with this placeholder; it is not a real method.
+const PLACEHOLDER_METHOD = "por confirmar con laboratorio";
+export const knownMethod = (method) => {
+  const text = String(method || "").trim();
+  return text.toLocaleLowerCase("es") === PLACEHOLDER_METHOD ? "" : text;
+};
 export const formatDepth = (value) =>
   value === "" || value == null
     ? ""

@@ -3552,6 +3552,107 @@
         ]
       }
     },
+    "/sample-matrix/{format}": {
+      "post": {
+        "operationId": "export_sample_matrix_post",
+        "summary": "export sample matrix",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "format",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleMatrixExport"
+              }
+            }
+          }
+        },
+        "description": "CLIENT: exporta la matriz de muestras y ensayos del formulario, guardada o no, en PDF (format=pdf) o Excel (format=xlsx). Los nombres y métodos de los ensayos se toman del catálogo."
+      }
+    },
     "/requests/{rid}/print/{kind}": {
       "get": {
         "operationId": "print_document_get",
@@ -7001,6 +7102,149 @@
         "title": "AssaysResubmit",
         "type": "object"
       },
+      "MatrixRow": {
+        "additionalProperties": false,
+        "description": "Raw cells of the sample matrix; a draft can still hold incomplete values.",
+        "properties": {
+          "borehole": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Borehole",
+            "type": "string"
+          },
+          "client_code": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Client Code",
+            "type": "string"
+          },
+          "depth_from": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Depth From",
+            "type": "string"
+          },
+          "depth_to": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Depth To",
+            "type": "string"
+          },
+          "material": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Material",
+            "type": "string"
+          },
+          "sampled_date": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Sampled Date",
+            "type": "string"
+          },
+          "sampled_time": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Sampled Time",
+            "type": "string"
+          },
+          "quantity": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Quantity",
+            "type": "string"
+          },
+          "weight": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Weight",
+            "type": "string"
+          },
+          "easting": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Easting",
+            "type": "string"
+          },
+          "northing": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Northing",
+            "type": "string"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 3000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "assay_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Assay Ids",
+            "type": "array"
+          }
+        },
+        "title": "MatrixRow",
+        "type": "object"
+      },
+      "SampleMatrixExport": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Code",
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Project",
+            "type": "string"
+          },
+          "district": {
+            "default": "",
+            "maxLength": 100,
+            "title": "District",
+            "type": "string"
+          },
+          "province": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Province",
+            "type": "string"
+          },
+          "department": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Department",
+            "type": "string"
+          },
+          "assay_columns": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Assay Columns",
+            "type": "array"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/MatrixRow"
+            },
+            "maxItems": 200,
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "title": "SampleMatrixExport",
+        "type": "object"
+      },
       "QuoteRules": {
         "additionalProperties": false,
         "properties": {
@@ -7312,7 +7556,7 @@
             "anyOf": [
               {
                 "maximum": 100000,
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               {
@@ -7353,7 +7597,7 @@
             "anyOf": [
               {
                 "maximum": 100000000.0,
-                "minimum": 0.01,
+                "minimum": 0.0,
                 "type": "number"
               },
               {
@@ -7371,7 +7615,7 @@
             "anyOf": [
               {
                 "maximum": 3650.0,
-                "minimum": 0.1,
+                "minimum": 0.0,
                 "type": "number"
               },
               {

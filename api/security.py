@@ -15,6 +15,8 @@ from services.connection_history import connected_user
 
 hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=1)
 DUMMY = hasher.hash(secrets.token_urlsafe(24))
+# Browsers cap cookie Max-Age at 400 days; activity renews both the cookie and vence_en.
+SESSION_DAYS = 400
 
 
 def digest(value):
@@ -114,20 +116,22 @@ def session(db, req, *, track_activity=True):
         hash=digest(token),
     )
     now = datetime.now(timezone.utc)
-    if (
-        not user
-        or user["expires_at"] <= now
-        or (now - user["last_seen"]).total_seconds() > settings()["idle_minutes"] * 60
-    ):
+    # Sessions end only on logout or revocation; vence_en is a sliding technical limit.
+    if not user or user["expires_at"] <= now:
         raise AppError(401, "La sesión ha caducado.")
     if req.method not in ("GET", "HEAD"):
         origin_check(req)
         if not hmac.compare_digest(req.headers.get("x-csrf-token", ""), csrf_for(token)):
             raise AppError(403, "Protección CSRF: recarga la página.")
     rate_limit(f"api:{user['id']}", maximum=120, minutes=1)
-    # Idle expiry needs minute precision only: skip the row write while the last mark is recent.
+    # Renewal needs minute precision only: skip the row write while the last mark is recent.
     if (now - user["last_seen"]).total_seconds() >= 60:
-        execute(db, "UPDATE sesiones SET ultimo_acceso=now() WHERE hash_token=:hash", hash=digest(token))
+        execute(
+            db,
+            "UPDATE sesiones SET ultimo_acceso=now(),vence_en=now()+make_interval(days=>:days) WHERE hash_token=:hash",
+            hash=digest(token),
+            days=SESSION_DAYS,
+        )
     if track_activity:
         connected_user.set(user["id"])
     return user
@@ -196,7 +200,7 @@ def verify_password(encoded, password):
 
 def cookie_header(token, clear=False):
     value = f"{settings()['cookie']}={token}; Path=/; HttpOnly; SameSite=Lax"
-    value += "; Max-Age=0" if clear else f"; Max-Age={settings()['session_hours'] * 3600}"
+    value += "; Max-Age=0" if clear else f"; Max-Age={SESSION_DAYS * 86400}"
     return value + ("; Secure" if settings()["production"] else "")
 
 
@@ -204,10 +208,10 @@ def new_session(db, user):
     token = secrets.token_urlsafe(32)
     execute(
         db,
-        "INSERT INTO sesiones(hash_token,usuario_id,vence_en)\n        VALUES(:hash,:uid,now()+make_interval(hours=>:hours))",
+        "INSERT INTO sesiones(hash_token,usuario_id,vence_en)\n        VALUES(:hash,:uid,now()+make_interval(days=>:days))",
         hash=digest(token),
         uid=user["id"],
-        hours=settings()["session_hours"],
+        days=SESSION_DAYS,
     )
     return {"user": public_user(user), "csrf": csrf_for(token)}, cookie_header(token)
 
@@ -215,8 +219,7 @@ def new_session(db, user):
 def maintenance(db):
     execute(
         db,
-        "DELETE FROM sesiones WHERE hash_token IN\n        (SELECT hash_token FROM sesiones WHERE vence_en<now() OR ultimo_acceso<now()-make_interval(mins=>:mins) LIMIT 100)",
-        mins=settings()["idle_minutes"],
+        "DELETE FROM sesiones WHERE hash_token IN\n        (SELECT hash_token FROM sesiones WHERE vence_en<now() LIMIT 100)",
     )
     execute(
         db,

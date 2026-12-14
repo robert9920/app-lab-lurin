@@ -201,6 +201,26 @@ def test_permissions_rules_changes_and_storage_retry(db, quoter, users, monkeypa
     assert issued["code"] == "COT-26-105"
 
 
+def test_external_line_fields_are_optional(db, quoter):
+    data = payload(prepared(quoter))
+    data["header"].update(customer="Cliente ficticio", sample_count=1, mass_per_sample="1.2", declared_days=5)
+    data["lines"] = [{"source": "EXT"}, {"source": "EXT", "quantity": 0, "supplier_cost": "10"}]
+    view = get_json(post(quoter, "calculate_quote", data))
+    assert [line["quantity"] for line in view["lines"]] == [None, 0]
+    assert all(float(line["amount"]) == 0 for line in view["lines"])
+    issued = get_json(post(quoter, "issue_quote", issue_payload(data, view)))
+    document = invoke(
+        "download_quote", headers=quoter, route={"qid": issued["quote_id"], "did": issued["id"]}
+    )
+    assert document.status_code == 200
+    assert "Servicio tercerizado" in "\n".join(
+        page.extract_text() for page in PdfReader(BytesIO(document.get_body())).pages
+    )
+    row = one(db, "SELECT id FROM catalogo_ensayos WHERE codigo='LC-001'")
+    data["lines"] = [{"source": "CATALOG", "catalog_id": str(row["id"]), "quantity": 0}]
+    assert post(quoter, "calculate_quote", data).status_code == 400
+
+
 def test_numbering_starts_from_one_without_confirmation(db, quoter):
     execute(db, "UPDATE reglas_cotizacion SET numeracion_confirmada=false WHERE id")
     rules = get_json(invoke("quote_rules", headers=quoter))
