@@ -18,6 +18,7 @@ import {
 } from "../components/ui";
 import SearchSelect from "../components/SearchSelect";
 import { api, fetchPdf, messageOf, peekRead } from "../services/api";
+import { knownMethod } from "../services/assaySelection";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { useLocalSort, useUrlSort } from "../hooks/useSort";
 import { sortRows } from "../services/sorting";
@@ -924,7 +925,11 @@ function Editor({ prepared, catalog }) {
           (line) => line.source === "CATALOG" && line.catalog_id === entry.id,
         ),
     )
-    .map((entry) => ({ ...entry, code: entry.service_code || entry.code }));
+    .map((entry) => ({
+      id: entry.id,
+      code: entry.service_code || entry.code,
+      name: [entry.name, knownMethod(entry.method)].filter(Boolean).join(" · "),
+    }));
   return (
     <>
       <Link
@@ -1072,7 +1077,7 @@ function Editor({ prepared, catalog }) {
                   value={item}
                   onChange={setItem}
                   disabled={!!busy}
-                  placeholder="Buscar en el tarifario"
+                  placeholder="Buscar por código, nombre o norma"
                 />
               </Field>
               <Button
@@ -1163,8 +1168,12 @@ function Editor({ prepared, catalog }) {
                               <>
                                 <strong>{entry?.name}</strong>
                                 <small className="block">
-                                  {entry?.service_code || entry?.code}
-                                  {entry?.method ? " · " + entry.method : ""}
+                                  {[
+                                    entry?.service_code || entry?.code,
+                                    knownMethod(entry?.method),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
                                 </small>
                               </>
                             )}
