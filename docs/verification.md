@@ -1,4 +1,13 @@
-# Verificación del esquema 13
+# Verificación del esquema 15
+
+## Solicitud del cliente · etapa 1
+
+- **Migración.** En una instancia aislada de PostgreSQL 17, se preparó `lab_lc_v15_migration_test` con el esquema 14 de Git, catálogo, datos de prueba y permisos. [SQL 13](../sql/13_solicitud_cadena_custodia.sql) conservó los identificadores, códigos, versiones y estados de las tres solicitudes, y dejó 18 tablas en la versión 15. Se rechazó la repetición del script y se comprobó el permiso de inserción de `lab_runtime` en `cadenas_custodia`.
+- **Instalación limpia.** Se ejecutaron los scripts 01 a 04 en `lab_lc_v15_unit_test`. Las columnas, tipos, nulabilidad y valores predeterminados coincidieron con la base migrada.
+- **Backend.** Pasaron las 132 pruebas de pytest en la base aislada. Se comprobaron, entre otros casos, borradores incompletos, validación de envío, permisos de lectura y modificación de la cadena, sustitución, fallos de almacenamiento, reintentos, limpieza y exportaciones. Ruff y la comprobación de formato pasaron en los archivos Python revisados.
+- **Frontend.** Pasaron las 30 pruebas, lint y build. En Chrome con API simulada se revisaron el formulario de escritorio (1366 × 900) y móvil (390 × 844), la precarga del solicitante y del origen, el adjunto PNG, el autoguardado y la reapertura del borrador. El desplazamiento horizontal quedó contenido en la matriz.
+- **Exportación.** Con C1/M1 y C2/M1, el PDF y el Excel mostraron dos ensayos de humedad y uno de granulometría, tres en total. Se revisó el PDF con cero, dos y diez tipos de ensayo y textos largos. En Excel se verificaron los conteos y las columnas inmovilizadas.
+- **Pendiente en el entorno real.** Probar desde el navegador con Functions y AppControlHH reales, verificar la carga, sustitución, descarga y eliminación en el almacenamiento privado de Azure y seguir la [guía de publicación](deployment.md). No se modificaron las bases de usuario ni se publicó en Azure.
 
 ## Edición de la última revisión de cotización y columna Cotizador (esquema 14)
 

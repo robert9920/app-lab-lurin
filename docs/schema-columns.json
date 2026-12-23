@@ -104,6 +104,46 @@
     "is_identity": "NO"
   },
   {
+    "table_name": "cadenas_custodia",
+    "column_name": "solicitud_id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cadenas_custodia",
+    "column_name": "id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cadenas_custodia",
+    "column_name": "formato",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cadenas_custodia",
+    "column_name": "autor_id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "cadenas_custodia",
+    "column_name": "creado_en",
+    "data_type": "timestamp with time zone",
+    "is_nullable": "NO",
+    "column_default": "now()",
+    "is_identity": "NO"
+  },
+  {
     "table_name": "catalogo_ensayos",
     "column_name": "id",
     "data_type": "uuid",
@@ -776,6 +816,14 @@
     "is_identity": "NO"
   },
   {
+    "table_name": "muestras",
+    "column_name": "descripcion_muestra",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": "''::text",
+    "is_identity": "NO"
+  },
+  {
     "table_name": "reglas_cotizacion",
     "column_name": "id",
     "data_type": "boolean",
@@ -1189,6 +1237,110 @@
     "data_type": "ARRAY",
     "is_nullable": "NO",
     "column_default": "'{}'::uuid[]",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "nombre_proyecto",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "empresa_solicitante",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "ruc_solicitante",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "contactos_solicitante",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "cargo_solicitante",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "correo_solicitante",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "telefono_solicitante",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "referencia_cadena",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "fecha_envio",
+    "data_type": "date",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "responsable_envio",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "telefono_envio",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "correo_envio",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "solicitudes",
+    "column_name": "medio_envio",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
     "is_identity": "NO"
   },
   {

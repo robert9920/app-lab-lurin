@@ -11,6 +11,7 @@ export const blankSample = () => ({
   weight: "",
   easting: "",
   northing: "",
+  description: "",
   notes: "",
   assay_ids: [],
 });
@@ -69,6 +70,7 @@ export function prepareSample(s) {
     weight: depth(s.weight),
     easting: nullable(s.easting),
     northing: nullable(s.northing),
+    description: s.description,
     notes: s.notes,
     assay_ids: s.assay_ids,
   };

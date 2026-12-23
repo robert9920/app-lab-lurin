@@ -24,6 +24,18 @@ import {
 } from "lucide-react";
 import { api, messageOf, postDownload } from "../services/api";
 import { PageHead, Button, Field, ErrorBox, Loading } from "../components/ui";
+import {
+  ChainAttachment,
+  CustodyForm,
+  CustodySummary,
+} from "../components/RequestCustody";
+import {
+  applicantDefaults,
+  custodyValues,
+  missingCustody,
+  projectLabel,
+  selectProject,
+} from "../services/custody";
 import ProjectSelect from "../components/ProjectSelect";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -130,7 +142,28 @@ function ColumnResizer({ name, onResize, onReset }) {
     />
   );
 }
-const minimumWidth = (key) => (key === "row" ? 36 : key === "notes" ? 190 : 60);
+const minimumWidth = (key) =>
+  key === "row" ? 36 : ["notes", "description"].includes(key) ? 190 : 60;
+function photoSummary(photos, existing, samples) {
+  const mode =
+    photos.mode ??
+    (existing[0]?.sample_id ? "samples" : existing.length ? "global" : "none");
+  const included = (key) =>
+    photos.files[key] ||
+    (!photos.removed.includes(key) &&
+      existing.some((f) => (f.sample_id || "global") === key));
+  if (mode === "global" && included("global")) return "1 global";
+  const count =
+    mode === "samples"
+      ? samples.filter((s) => included(s.id || s.row_key)).length
+      : 0;
+  return count
+    ? count === 1
+      ? "1 muestra con foto"
+      : count + " muestras con foto"
+    : "Sin fotos";
+}
+
 export default function RequestForm() {
   const { id } = useParams();
   return <RequestFormEditor key={id || "new"} id={id} />;
@@ -144,6 +177,11 @@ function RequestFormEditor({ id }) {
   const [photos, setPhotos] = useState(editor.photos || emptyPhotos);
   const [existingPhotos, setExistingPhotos] = useState([]);
   const saveRef = useRef(null);
+  const [custody, setCustody] = useState(editor.custody || null);
+  const [savedChain, setSavedChain] = useState(null);
+  const [uploadingChain, setUploadingChain] = useState(false);
+  const [projectName, setProjectName] = useState(editor.projectName || "");
+  const [originSuggested, setOriginSuggested] = useState(false);
   useEffect(() => {
     const routePath = window.location.pathname;
     return () => {
@@ -156,6 +194,7 @@ function RequestFormEditor({ id }) {
     [denied, setDenied] = useState(false),
     [catalog, setCatalog] = useState([]),
     [form, setForm] = useState({
+      ...applicantDefaults(user),
       assay_columns: [],
       project_id: "",
       notes: "",
@@ -204,7 +243,14 @@ function RequestFormEditor({ id }) {
           setCode(d.code || "");
           setStatus(d.status);
           setInternal(d.is_internal);
-          const f = {};
+          editor.savedChain = d.custody_file ?? null;
+          setSavedChain(editor.savedChain);
+          setProjectName(editor.projectName ?? d.project_name ?? "");
+          const f = custodyValues(d);
+          // Keep the server snapshot distinct from defaults shown on pre-migration drafts.
+          const prefill =
+            !Object.values(f).some(Boolean) &&
+            d.organization_id === user.organization_id;
           for (const k of [
             "project_id",
             "notes",
@@ -234,6 +280,7 @@ function RequestFormEditor({ id }) {
                 "weight",
                 "easting",
                 "northing",
+                "description",
                 "notes",
                 "assay_ids",
                 "received_at",
@@ -242,7 +289,9 @@ function RequestFormEditor({ id }) {
           }));
           if (!f.samples.length) f.samples = [blankSample()];
           editor.lastForm ??= f;
-          setForm(editor.form || f);
+          setForm(
+            editor.form || (prefill ? { ...f, ...applicantDefaults(user) } : f),
+          );
         } else if (editor.form) setForm(editor.form);
       })
       .catch((e) => {
@@ -250,7 +299,7 @@ function RequestFormEditor({ id }) {
         if (id) setDenied(true);
       })
       .finally(() => setReady(true));
-  }, [editor, id, setError]);
+  }, [editor, id, setError, user]);
   useEffect(() => {
     if (step !== 2 || !editor.rid) return;
     let live = true;
@@ -276,19 +325,34 @@ function RequestFormEditor({ id }) {
     if (!ready || denied || assaysRequest) return;
     editor.form = form;
     editor.photos = photos;
+    editor.custody = custody;
+    editor.projectName = projectName;
     editor.step = step;
     if (!editor.lastForm) editor.lastForm = form;
     if (
       status !== "DRAFT" ||
       busy ||
       (form === editor.lastForm &&
+        !custody &&
         (!photos.mode || editor.lastPhotos === photos))
     )
       return;
     setSaveNotice("Cambios pendientes");
     const timer = setTimeout(() => saveRef.current(false, true), 2000);
     return () => clearTimeout(timer);
-  }, [form, photos, step, ready, status, busy, editor, denied, assaysRequest]);
+  }, [
+    form,
+    photos,
+    custody,
+    projectName,
+    step,
+    ready,
+    status,
+    busy,
+    editor,
+    denied,
+    assaysRequest,
+  ]);
   function update(i, k, v) {
     setForm((f) => ({
       ...f,
@@ -296,6 +360,8 @@ function RequestFormEditor({ id }) {
     }));
   }
   function change(k, v) {
+    if (["district", "province", "department"].includes(k))
+      setOriginSuggested(false);
     setForm((f) => ({ ...f, [k]: v }));
   }
   const errors = form.samples.map((s) => sampleErrors(s, form.samples));
@@ -323,6 +389,16 @@ function RequestFormEditor({ id }) {
   async function save(submit = false, automatic = false) {
     if (!automatic && editor.manual) return;
     const draft = status === "DRAFT" && !submit;
+    const missing = missingCustody(form);
+    if (!draft && missing.length) {
+      setError(
+        "Completa los datos de la cadena antes de enviar: " +
+          missing.join(", ") +
+          ".",
+      );
+      setStep(0);
+      return;
+    }
     const samples = form.samples.filter(hasSampleData);
     const incomplete = samples.some(
       (s) => Object.keys(sampleErrors(s, samples, { required: !draft })).length,
@@ -384,10 +460,37 @@ function RequestFormEditor({ id }) {
         }
         editor.rid = data.id;
         editor.version = data.version;
+        setCode(data.code || "");
         editor.ids = new Set(data.samples.map((s) => s.id));
         editor.lastForm = incomplete ? { ...form, samples: safeSamples } : form;
       }
       if (editor.closed) return;
+      if (custody && custody !== editor.syncedChain) {
+        const { file } = custody;
+        if (file || editor.savedChain) {
+          setUploadingChain(true);
+          setSaveNotice(
+            file ? "Guardando cadena de custodia…" : "Retirando cadena…",
+          );
+          try {
+            const path = "/requests/" + editor.rid + "/custody";
+            const headers = { "X-Request-Version": String(editor.version) };
+            const { data } = file
+              ? await api.put(path, file, {
+                  headers: { ...headers, "Content-Type": file.type },
+                })
+              : await api.delete(path, { headers });
+            editor.version = data.version;
+            editor.savedChain = data.custody_file;
+            setSavedChain(data.custody_file);
+          } finally {
+            setUploadingChain(false);
+          }
+        }
+        editor.syncedChain = custody;
+        if (editor.custody === custody) editor.custody = null;
+        setCustody((current) => (current === custody ? null : current));
+      }
       if (photos.mode && (editor.lastPhotos !== photos || !automatic)) {
         await syncPhotos(
           editor.rid,
@@ -409,7 +512,10 @@ function RequestFormEditor({ id }) {
         navigate("/requests/" + editor.rid);
       } else
         setSaveNotice(
-          !incomplete && editor.form === form && editor.photos === photos
+          !incomplete &&
+            editor.form === form &&
+            editor.photos === photos &&
+            !editor.custody
             ? "Guardado"
             : "Cambios pendientes",
         );
@@ -513,14 +619,21 @@ function RequestFormEditor({ id }) {
         "/sample-matrix/" + kind,
         {
           code,
-          project: internal ? form.project_id : "Cliente externo",
+          ...custodyValues(form),
+          draft: status === "DRAFT",
+          notes: form.notes,
+          target_date: form.target_date || null,
+          estimated_arrival_date: form.estimated_arrival_date || null,
+          project: internal
+            ? projectLabel(form.project_id, projectName)
+            : "Cliente externo",
           district: form.district,
           province: form.province,
           department: form.department,
           assay_columns: form.assay_columns,
           samples: form.samples.filter(hasSampleData).map((s) => ({
             ...Object.fromEntries(
-              [...columns.map(([k]) => k), "notes"].map((k) => [
+              [...columns.map(([k]) => k), "description", "notes"].map((k) => [
                 k,
                 String(s[k] ?? ""),
               ]),
@@ -566,9 +679,9 @@ function RequestFormEditor({ id }) {
       />
       <div className="steps request-steps">
         {[
-          "Datos del servicio",
+          "Datos del solicitante y del servicio",
           "Muestras y ensayos",
-          "Fotografías",
+          "Cadena y fotografías",
           "Revisar y enviar",
         ].map((n, i) => (
           <button
@@ -595,6 +708,7 @@ function RequestFormEditor({ id }) {
       <fieldset disabled={busy} className="card form-card request-form">
         {step === 0 ? (
           <form onSubmit={next}>
+            <CustodyForm form={form} change={change} />
             <div className="service-heading">
               <h2>Datos del servicio</h2>
               {!internal && (
@@ -608,7 +722,24 @@ function RequestFormEditor({ id }) {
                 <ProjectSelect
                   value={form.project_id}
                   disabled={!!id && status !== "DRAFT"}
-                  onChange={(v) => change("project_id", v)}
+                  label={projectLabel(form.project_id, projectName)}
+                  onChange={(code, project) => {
+                    setProjectName(project?.name || "");
+                    const origin = project?.origin;
+                    const replace = originSuggested && form.project_id !== code;
+                    const base = replace
+                      ? { ...form, district: "", province: "", department: "" }
+                      : form;
+                    const untouched = ![
+                      base.district,
+                      base.province,
+                      base.department,
+                    ].some((v) => v.trim());
+                    setOriginSuggested(
+                      !!origin && (untouched || originSuggested),
+                    );
+                    setForm(selectProject(base, code, origin));
+                  }}
                 />
               ) : null}
               <Field label="Fecha objetivo entrega resultados (opcional)">
@@ -627,6 +758,15 @@ function RequestFormEditor({ id }) {
                   }
                 />
               </Field>
+            </div>
+            <h3 className="origin-label">Procedencia de las muestras</h3>
+            {originSuggested && (
+              <p className="muted" role="status">
+                Ubicación sugerida según tus envíos de este proyecto. Verifica
+                los tres campos.
+              </p>
+            )}
+            <div className="form-grid origin-grid">
               {[
                 ["district", "Distrito"],
                 ["province", "Provincia"],
@@ -774,9 +914,13 @@ function RequestFormEditor({ id }) {
                         </th>
                       );
                     })}
+                    <th style={colStyle("description")}>
+                      Descripción de la muestra
+                      {resizer("description", "Descripción de la muestra")}
+                    </th>
                     <th style={colStyle("notes")}>
-                      Observaciones
-                      {resizer("notes", "Observaciones")}
+                      Observaciones de campo
+                      {resizer("notes", "Observaciones de campo")}
                     </th>
                     <th style={colStyle("actions")}>
                       Acciones
@@ -872,7 +1016,22 @@ function RequestFormEditor({ id }) {
                       ))}
                       <td>
                         <textarea
-                          aria-label={"Observaciones · fila " + (i + 1)}
+                          aria-label={
+                            "Descripción de la muestra · fila " + (i + 1)
+                          }
+                          readOnly={!!s.received_at}
+                          maxLength={3000}
+                          value={s.description}
+                          onChange={(e) =>
+                            update(i, "description", e.target.value)
+                          }
+                        />
+                      </td>
+                      <td>
+                        <textarea
+                          aria-label={
+                            "Observaciones de campo · fila " + (i + 1)
+                          }
                           readOnly={!!s.received_at}
                           maxLength={3000}
                           value={s.notes}
@@ -935,7 +1094,7 @@ function RequestFormEditor({ id }) {
                         }
                       </td>
                     ))}
-                    <td colSpan={2}>
+                    <td colSpan={3}>
                       Total:{" "}
                       {form.samples.reduce(
                         (sum, s) => sum + s.assay_ids.length,
@@ -954,12 +1113,22 @@ function RequestFormEditor({ id }) {
                 </Button>
               )}
               <Button variant="primary" onClick={review}>
-                Continuar a fotografías
+                Continuar a cadena y fotografías
               </Button>
             </div>
           </>
         ) : step === 2 ? (
           <>
+            <fieldset className="chain-controls" disabled={uploadingChain}>
+              <ChainAttachment
+                rid={editor.rid}
+                saved={savedChain}
+                pending={custody}
+                change={setCustody}
+                retrying={retrySave && status === "DRAFT"}
+                retry={() => save(false, true)}
+              />
+            </fieldset>
             <PhotoFields
               value={photos}
               change={setPhotos}
@@ -985,10 +1154,21 @@ function RequestFormEditor({ id }) {
         ) : (
           <>
             <h2>Revisa tu solicitud</h2>
+            <CustodySummary
+              data={{
+                ...form,
+                project_id: internal ? form.project_id : "",
+                project_name: projectName,
+              }}
+              rid={editor.rid}
+              saved={savedChain}
+              pending={custody}
+              review
+            />
             <div className="review-summary">
               <p>
-                {internal ? form.project_id : "Cliente externo"} ·{" "}
-                {form.district}, {form.province}, {form.department}
+                Fotografías de las muestras:{" "}
+                {photoSummary(photos, existingPhotos, form.samples)}
               </p>
               <strong>{form.samples.length} muestras</strong> ·{" "}
               {form.samples.reduce((n, s) => n + s.assay_ids.length, 0)} ensayos
@@ -998,8 +1178,44 @@ function RequestFormEditor({ id }) {
                   : "El laboratorio revisará los ensayos antes de aprobar."}
               </p>
             </div>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Calicata / sondaje</th>
+                    <th>Muestra</th>
+                    <th>Tipo</th>
+                    <th>Descripción de la muestra</th>
+                    <th>Observaciones de campo</th>
+                    <th>Ensayos solicitados</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {form.samples.map((s) => (
+                    <tr key={s.id || s.row_key}>
+                      <td>{s.borehole || "—"}</td>
+                      <td>{s.client_code}</td>
+                      <td>{s.material}</td>
+                      <td className="comment-text">{s.description || "—"}</td>
+                      <td className="comment-text">{s.notes || "—"}</td>
+                      <td>
+                        {s.assay_ids
+                          .map(
+                            (aid) =>
+                              catalog.find((a) => a.id === aid)?.name ||
+                              "Ensayo registrado",
+                          )
+                          .join(", ") || "Pendientes de definir"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <div className="form-actions">
-              <Button onClick={() => setStep(2)}>Volver a fotografías</Button>
+              <Button onClick={() => setStep(2)}>
+                Volver a cadena y fotografías
+              </Button>
               {status === "DRAFT" && (
                 <Button busy={busy} onClick={() => save(false)}>
                   Guardar borrador

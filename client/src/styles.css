@@ -2265,6 +2265,8 @@ body.resizing-columns {
 .request-form .sample-matrix {
   max-height: calc(100vh - 470px);
 }
+.sample-matrix thead th:nth-last-child(3),
+.sample-matrix tbody td:nth-last-child(3),
 .sample-matrix thead th:nth-last-child(2),
 .sample-matrix tbody td:nth-last-child(2) {
   width: 210px;
@@ -3321,4 +3323,59 @@ fieldset.request-form {
 }
 .comment-form {
   margin: 18px 0 8px;
+}
+
+/* Solicitud · datos declarados y cadena de custodia */
+.request-form .custody-section {
+  margin-bottom: 1.35rem;
+  padding-bottom: 1.2rem;
+  border-bottom: 1px solid #ecdee0;
+}
+.custody-section h2, .origin-label {
+  margin: 0 0 1rem;
+}
+.custody-section .form-grid { margin-bottom: 0; }
+.request-form .chain-controls {
+  border: 0;
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+}
+.custody-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .8rem;
+  margin-top: .8rem;
+  overflow-wrap: anywhere;
+}
+.custody-file .file-picker { max-width:100%; width: 11rem; }
+.request-form .origin-label + p { margin-bottom: .6rem; }
+.request-form > form > .service-heading + .form-grid {align-items:start;}
+.custody-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.custody-summary section {
+  border: 1px solid #ecdde0;
+  border-radius: .75rem;
+  padding: 1rem;
+}
+.custody-summary h3 {margin: 0 0 .8rem;}
+.custody-summary dl {display:grid;grid-template-columns:1fr;gap:.65rem;margin:0}
+.custody-summary dl > div {display:grid;grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);gap:.6rem}
+.custody-summary dt {color:#53627b;}
+.custody-summary dd {margin:0;white-space:pre-wrap;overflow-wrap:anywhere;}
+.custody-summary .custody-file {grid-column:1/-1;margin:0;}
+@media(min-width:901px) {
+  .request-form .origin-grid {grid-template-columns: repeat(3, minmax(0, 1fr));}
+}
+@media(max-width:900px) {
+  .steps.request-steps { flex-wrap: wrap; row-gap: .8rem; }
+}
+@media(max-width:640px) {
+  .steps.request-steps button {white-space:normal;min-width:0;height:auto;}
+  .custody-summary dl > div {grid-template-columns:1fr;gap:.1rem;}
 }

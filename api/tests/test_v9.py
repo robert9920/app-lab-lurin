@@ -5,7 +5,7 @@ import pytest
 
 from database import execute, one, rows
 from services.common import audit
-from test_workflow import RID, identity, invoke
+from test_workflow import CUSTODY, RID, identity, invoke
 
 
 def request_call(user, db, name="requests", method="GET", payload=None, **kwargs):
@@ -66,6 +66,7 @@ def test_draft_partial_rows_complete_before_send_and_no_relaxation_after(db, use
     assert denied.status_code == 400
     data = {
         "version": draft["version"],
+        **CUSTODY,
         "project_id": "DEMO-001",
         "district": "Lurín",
         "province": "Lima",
@@ -122,6 +123,7 @@ def test_draft_without_samples_and_internal_project_cannot_be_sent(db, users):
         "request_detail",
         "PUT",
         {
+            **CUSTODY,
             "version": draft["version"],
             "district": "Lurín",
             "province": "Lima",

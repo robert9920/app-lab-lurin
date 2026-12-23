@@ -23,6 +23,7 @@ if urlparse(os.environ["DATABASE_URL"]).path not in (
     "/lab_lc_v7_test",
     "/lab_lc_v8_unit_test",
     "/lab_lc_v9_unit_test",
+    "/lab_lc_v15_unit_test",
     "/lab_lc_v14_unit_test",
     "/lab_lc_v13_unit_test",
     "/lab_lc_v12_unit_test",
@@ -30,7 +31,7 @@ if urlparse(os.environ["DATABASE_URL"]).path not in (
     "/lab_lc_v10_unit_test",
 ):
     raise RuntimeError(
-        "TEST_DATABASE_URL debe apuntar a una base ficticia de pruebas admitida, con esquema 14."
+        "TEST_DATABASE_URL debe apuntar a una base ficticia de pruebas admitida, con esquema 15."
     )
 os.environ["APP_ENV"] = "development"
 os.environ["APP_ORIGIN"] = "http://localhost:5173"

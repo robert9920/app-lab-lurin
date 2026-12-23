@@ -17,6 +17,17 @@ from services.documents import validate_pdf
 from validation import Action, Reception, RequestCreate, TaskUpdate, WorkOrder
 
 FUNCTIONS = {f.get_function_name(): f.get_user_function() for f in app.get_functions()}
+CUSTODY = {
+    "applicant_company": "Laboratorio de prueba",
+    "applicant_tax_id": "20123456789",
+    "applicant_contacts": "Rosa / José",
+    "applicant_email": "cliente@example.com",
+    "applicant_phone": "987654321",
+    "custody_reference": "CC-024",
+    "dispatch_date": "2026-12-01",
+    "sender_name": "Ana",
+    "sender_phone": "987654322",
+}
 ORIGIN = "http://localhost:5173"
 RID = "40000000-0000-0000-0000-000000000001"
 
@@ -153,6 +164,7 @@ def test_full_service_and_project_isolation(db, users):
             province="Lima",
             department="Lima",
             project_id=project,
+            **CUSTODY,
             samples=[
                 {
                     "material": "Suelo",
@@ -303,11 +315,11 @@ def test_bulk_rolls_back_on_conflict(db, users):
     )
 
 
-def test_schema_fifteen_tables(db):
+def test_schema_eighteen_tables(db):
     assert (
         one(
             db,
             "SELECT count(*) n FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'",
         )["n"]
-        == 17
+        == 18
     )

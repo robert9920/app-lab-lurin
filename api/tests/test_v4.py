@@ -10,12 +10,13 @@ from review_helpers import approve_defined
 from database import execute, one
 from errors import AppError
 from services import workflow as w
-from test_workflow import identity, invoke
+from test_workflow import CUSTODY, identity, invoke
 from validation import Action, Reception, RequestCreate, RequestEdit, TaskUpdate, WorkOrder
 
 
 def declaration(**extra):
     result = {
+        **CUSTODY,
         "project_id": "DEMO-001",
         "district": "Lurín",
         "province": "Lima",
@@ -95,6 +96,12 @@ def test_pending_receipt_edit_ot_approval_and_operational_gates(db, users):
         "6.4"
     )
     edited = [dict(s) for s in samples]
+    edited[0]["description"] = "No se puede cambiar después de recibir"
+    with pytest.raises(AppError):
+        w.edit_request(
+            db, client, rid, RequestEdit(**{**payload, "samples": edited, "version": r["version"]})
+        )
+    edited[0].pop("description")
     edited[0]["quantity"] = 4
     with pytest.raises(AppError):
         w.edit_request(
@@ -235,5 +242,5 @@ def test_manage_migrate_recognizes_current_schema_without_reinstall(db):
         capture_output=True,
     )
     assert result.returncode == 0, "migrate debe aceptar el esquema actual sin reinstalar"
-    assert one(db, "SELECT max(version) version FROM migraciones_esquema")["version"] == 14
+    assert one(db, "SELECT max(version) version FROM migraciones_esquema")["version"] == 15
     assert one(db, "SELECT count(*) n FROM solicitudes")["n"] == before

@@ -14,7 +14,7 @@ from security import (
 from services.common import audit, touch
 from services.projects import validate_code
 from services.statuses import assay_case, request_counts
-from validation import complete_request, validate_coordinates
+from validation import CustodyFields, complete_request, validate_coordinates
 
 
 def allowed_actions(user, task, request_status, codigo_ot=None):
@@ -278,7 +278,7 @@ def detail(db, user, rid):
     r["project"] = {
         "id": r["project_id"],
         "code": r["project_id"],
-        "name": r["project_id"],
+        "name": r["project_name"] or r["project_id"],
         "organization_name": organization["name"],
     }
     r["can_cancel"] = (
@@ -316,6 +316,13 @@ def detail(db, user, rid):
         id=rid,
     )
     client_view = client_request(user, r)
+    if client_view or not technical_only(user):
+        r["custody_file"] = one(
+            db, "SELECT id,formato AS mime,creado_en FROM cadenas_custodia WHERE solicitud_id=:rid", rid=rid
+        )
+    else:
+        for field in CustodyFields.model_fields:
+            r.pop(field, None)
     owned = {t["sample_id"] for t in r["tasks"] if t["technician_id"] == user["id"]}
     for s in r["samples"]:
         s["can_print"] = "MANAGER" in user["roles"] or ("TECH" in user["roles"] and s["id"] in owned)
@@ -431,9 +438,9 @@ def save_samples(db, rid, samples, start=0):
         sample = one(
             db,
             """INSERT INTO muestras(id, solicitud_id,posicion,fecha_muestreo,hora_muestreo,codigo_cliente,
-            calicata_sondaje,material,profundidad_inicial,profundidad_final,cantidad,peso,observaciones,coordenada_este,coordenada_norte)
+            calicata_sondaje,material,profundidad_inicial,profundidad_final,cantidad,peso,observaciones,descripcion_muestra,coordenada_este,coordenada_norte)
             VALUES(coalesce(:row_key,gen_random_uuid()),:rid,:pos,:sampled_date,:sampled_time,:client_code,:borehole,:material,
-            :depth_from,:depth_to,:quantity,:weight,:notes,:easting,:northing) RETURNING id""",
+            :depth_from,:depth_to,:quantity,:weight,:notes,:description,:easting,:northing) RETURNING id""",
             rid=rid,
             pos=position,
             **s.model_dump(),
@@ -494,15 +501,20 @@ def create_request(db, user, data):
             raise AppError(409, "Identificador de borrador en uso.")
     check_catalog(db, set(data.assay_columns or []) | {a for s in data.samples for a in s.assay_ids})
     org = organization_for(db, user)
-    code = (validate_code(data.project_id) if data.project_id else None) if org["is_internal"] else "EXTERNO"
+    code = data.project_id if org["is_internal"] else "EXTERNO"
+    project_name = validate_code(code) if org["is_internal"] and code else None
     data.samples = declared_samples(data.samples)
     if any(s.id is not None for s in data.samples):
         raise AppError(400, "Una muestra nueva no debe incluir identificador.")
     r = one(
         db,
         "INSERT INTO solicitudes(id,columnas_ensayos,proyecto_id,empresa_id,creado_por,observaciones,fecha_objetivo,"
-        "fecha_estimada_arribo,distrito,provincia,departamento) "
-        "VALUES(coalesce(:draft_key,gen_random_uuid()),:columns,:pid,:org,:uid,:notes,:date,:arrival,:district,:province,:department) RETURNING *",
+        "fecha_estimada_arribo,distrito,provincia,departamento,nombre_proyecto,"
+        "empresa_solicitante,ruc_solicitante,contactos_solicitante,cargo_solicitante,correo_solicitante,telefono_solicitante,referencia_cadena,fecha_envio,responsable_envio,telefono_envio,correo_envio,medio_envio) "
+        "VALUES(coalesce(:draft_key,gen_random_uuid()),:columns,:pid,:org,:uid,:notes,:date,:arrival,:district,:province,:department,:project_name,"
+        ":applicant_company,:applicant_tax_id,:applicant_contacts,:applicant_position,:applicant_email,:applicant_phone,:custody_reference,:dispatch_date,:sender_name,:sender_phone,:sender_email,:shipping_method) RETURNING id",
+        project_name=project_name,
+        **data.model_dump(include=set(CustodyFields.model_fields)),
         draft_key=data.draft_key,
         columns=data.assay_columns or [],
         pid=code,
@@ -537,14 +549,15 @@ def edit_request(db, user, rid, data):
         complete_request(data.model_dump(exclude={"version"}))
     data.samples = declared_samples(data.samples)
     org = one(db, "SELECT * FROM empresas WHERE id=:id", id=r["organization_id"])
+    project_name = r["project_name"]
     code = data.project_id if org["is_internal"] else "EXTERNO"
     # Existing historical codes are retained, including companies reclassified later.
     if r["status"] != "DRAFT":
         if data.project_id not in (None, r["project_id"]):
             raise AppError(400, "No se puede cambiar de proyecto después del envío.")
         code = r["project_id"]
-    elif code and code != r["project_id"] and org["is_internal"]:
-        validate_code(code)
+    elif code != r["project_id"]:
+        project_name = validate_code(code) if org["is_internal"] and code else None
     existing = {x["id"]: x for x in rows(db, "SELECT * FROM muestras WHERE solicitud_id=:id", id=rid)}
     ids = [s.id for s in data.samples if s.id]
     if len(ids) != len(set(ids)) or not set(ids).issubset(existing):
@@ -561,6 +574,7 @@ def edit_request(db, user, rid, data):
         "weight",
         "easting",
         "northing",
+        "description",
         "notes",
     )
     previous_tasks = rows(
@@ -635,7 +649,7 @@ def edit_request(db, user, rid, data):
             execute(
                 db,
                 "UPDATE muestras SET posicion=:position,fecha_muestreo=:sampled_date,hora_muestreo=:sampled_time,codigo_cliente=:client_code,calicata_sondaje=:borehole,material=:material,"
-                "profundidad_inicial=:depth_from,profundidad_final=:depth_to,cantidad=:quantity,peso=:weight,observaciones=:notes,coordenada_este=:easting,coordenada_norte=:northing WHERE id=:sid",
+                "profundidad_inicial=:depth_from,profundidad_final=:depth_to,cantidad=:quantity,peso=:weight,observaciones=:notes,descripcion_muestra=:description,coordenada_este=:easting,coordenada_norte=:northing WHERE id=:sid",
                 sid=sample.id,
                 position=position,
                 **sample.model_dump(exclude={"id", "assay_ids"}),
@@ -666,7 +680,10 @@ def edit_request(db, user, rid, data):
     execute(
         db,
         "UPDATE solicitudes SET proyecto_id=:pid,observaciones=:notes,fecha_objetivo=:date,fecha_estimada_arribo=:arrival,"
-        "distrito=:district,provincia=:province,departamento=:department,estado_solicitud=:state WHERE id=:id",
+        "distrito=:district,provincia=:province,departamento=:department,estado_solicitud=:state,nombre_proyecto=:project_name,"
+        "empresa_solicitante=:applicant_company,ruc_solicitante=:applicant_tax_id,contactos_solicitante=:applicant_contacts,cargo_solicitante=:applicant_position,correo_solicitante=:applicant_email,telefono_solicitante=:applicant_phone,referencia_cadena=:custody_reference,fecha_envio=:dispatch_date,responsable_envio=:sender_name,telefono_envio=:sender_phone,correo_envio=:sender_email,medio_envio=:shipping_method WHERE id=:id",
+        project_name=project_name,
+        **data.model_dump(include=set(CustodyFields.model_fields)),
         id=rid,
         pid=code,
         notes=data.notes,
@@ -780,6 +797,7 @@ def action(db, user, rid, data):
             raise AppError(404, "Solicitud no encontrada.")
         complete_request(
             {
+                **{key: r[key] for key in CustodyFields.model_fields},
                 **{
                     key: r[key]
                     for key in (
@@ -801,6 +819,9 @@ def action(db, user, rid, data):
                                 "client_code",
                                 "borehole",
                                 "material",
+                                "description",
+                                "sampled_date",
+                                "sampled_time",
                                 "depth_from",
                                 "depth_to",
                                 "weight",
@@ -866,7 +887,11 @@ def action(db, user, rid, data):
         }[data.action]
         + (": " + data.reason if data.reason else ""),
         rid,
-        {"from": r["status"], "to": new},
+        {
+            "from": r["status"],
+            "to": new,
+            **({"submitted_version": r["version"] + 1} if data.action == "submit" else {}),
+        },
         internal=False,
     )
     return {"ok": True}

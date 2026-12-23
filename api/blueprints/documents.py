@@ -4,12 +4,22 @@ from uuid import uuid4
 import azure.functions as func
 
 from blueprints.laboratory import SCOPE, page_result
-from database import one, rows
+from blueprints.photos import read_image
+from database import execute, one, rows
 from errors import AppError
 from http_helpers import body, endpoint, uid
-from security import laboratory_access, rate_limit, request_access, require_role, scope_params, session
+from security import (
+    client_request,
+    global_reader,
+    laboratory_access,
+    rate_limit,
+    request_access,
+    require_role,
+    scope_params,
+    session,
+)
 from services import documents as d
-from services import sample_export, storage
+from services import post_commit, sample_export, storage
 from services.common import audit, touch
 from services.filters import request_filters, sort_order
 from services.workflow import detail, require_approved
@@ -182,3 +192,79 @@ def print_document(db, req):
         ):
             raise AppError(409, "Confirma la recepción y los códigos antes de imprimir.")
     return pdf_response(d.render(data, kind), kind + ".pdf")
+
+
+def custody_key(rid, file_id):
+    # Reuse the existing deletion worker, including abandoned uploads from drafts.
+    return f"fotos/solicitud/{rid}/cadena-{file_id}"
+
+
+@bp.route(route="requests/{rid}/custody", methods=["GET", "PUT", "DELETE"])
+@endpoint
+def custody(db, req):
+    user, rid = session(db, req), uid(req.route_params["rid"])
+    version = None
+    if req.method != "GET":
+        try:
+            version = int(req.headers.get("x-request-version", ""))
+            if version < 1:
+                raise ValueError()
+        except ValueError:
+            raise AppError(400, "Falta la versión de la solicitud.") from None
+    request = request_access(db, user, rid, version)
+    owner = client_request(user, request)
+    if req.method == "GET":
+        if not (owner or global_reader(user)):
+            raise AppError(404, "Cadena de custodia no disponible.")
+    elif not owner or request["status"] not in ("DRAFT", "WAITING_ASSAYS", "SUBMITTED", "OBSERVED"):
+        raise AppError(403, "Solo el autor puede modificar la cadena durante la edición.")
+
+    current = one(db, "SELECT id,formato FROM cadenas_custodia WHERE solicitud_id=:rid", rid=rid)
+    if req.method == "GET":
+        if not current or (req.params.get("id") and uid(req.params["id"]) != current["id"]):
+            raise AppError(404, "Cadena de custodia no disponible.")
+        rate_limit(f"pdf-read:{user['id']}", maximum=30, minutes=1)
+        mime = current["formato"]
+        ext = mime.split("/")[1]
+        return func.HttpResponse(
+            storage.get(custody_key(rid, current["id"])),
+            mimetype=mime,
+            headers={
+                "Content-Disposition": f'attachment; filename="cadena-custodia.{ext}"',
+                "Cache-Control": "private, no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "sandbox",
+            },
+        )
+    if req.method == "PUT":
+        mime = req.headers.get("content-type", "").split(";")[0].lower()
+        if mime == "application/pdf":
+            content = req.get_body()
+            d.validate_pdf(content)
+        elif mime in ("image/jpeg", "image/png", "image/webp"):
+            content, mime = read_image(req)
+        else:
+            raise AppError(415, "Adjunta la cadena en PDF, JPEG, PNG o WebP.")
+    elif not current:
+        raise AppError(404, "Cadena de custodia no disponible.")
+
+    if current:
+        execute(db, "DELETE FROM cadenas_custodia WHERE solicitud_id=:rid", rid=rid)
+        old_key = custody_key(rid, current["id"])
+        post_commit.after_commit(lambda: storage.delete(old_key))
+    saved = None
+    if req.method == "PUT":
+        saved = one(
+            db,
+            """INSERT INTO cadenas_custodia(solicitud_id,formato,autor_id)
+            VALUES(:rid,:mime,:uid) RETURNING id,formato AS mime,creado_en""",
+            rid=rid,
+            mime=mime,
+            uid=user["id"],
+        )
+    touch(db, rid)
+    action = ("reemplazada" if current else "adjuntada") if saved else "retirada"
+    audit(db, user, f"Cadena de custodia {action}", rid, {"version": version + 1}, internal=False)
+    if saved:
+        storage.put(custody_key(rid, saved["id"]), content, mime)
+    return {"version": version + 1, "custody_file": saved}

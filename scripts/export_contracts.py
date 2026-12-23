@@ -1,4 +1,4 @@
-"""Exporta contratos, diccionario y ERD desde el esquema 14 instalado (solo lectura)."""
+"""Exporta contratos, diccionario y ERD desde el esquema 15 instalado (solo lectura)."""
 
 import json
 import os
@@ -285,16 +285,43 @@ MEANINGS.update({"fecha_muestreo":"Fecha local de muestreo en Lima.", "hora_mues
     "operacion":"UUID del registro de recepción. NULL para la declaración.", "alcance":"Muestras representadas por la foto.",
     "formato":"Tipo MIME verificado de la imagen."})
 
+PURPOSE["cadenas_custodia"] = "Respaldo opcional de la cadena declarada, separado de las fotos del material."
+MEANINGS.update({
+    "empresa_solicitante": "Razón social declarada para el servicio. No cambia la empresa vinculada.",
+    "ruc_solicitante": "RUC declarado en la cadena de custodia.",
+    "contactos_solicitante": "Persona o personas de contacto declaradas.",
+    "cargo_solicitante": "Cargo opcional de contacto.",
+    "correo_solicitante": "Correo de contacto del servicio.",
+    "telefono_solicitante": "Teléfono o teléfonos de contacto.",
+    "referencia_cadena": "Número del cliente, independiente del correlativo SOL.",
+    "fecha_envio": "Fecha de despacho declarada por el cliente, distinta del envío digital y del arribo.",
+    "responsable_envio": "Persona responsable del despacho.",
+    "telefono_envio": "Teléfono del responsable del despacho.",
+    "correo_envio": "Correo opcional del responsable del despacho.",
+    "medio_envio": "Medio de envío o guía opcional.",
+    "nombre_proyecto": "Nombre de AppControlHH al seleccionar el código. Puede faltar en datos anteriores.",
+    "descripcion_muestra": "Descripción física declarada de la muestra."
+})
+OVERRIDES.update({
+    ("cadenas_custodia","solicitud_id"):"Una cadena vigente por solicitud. Se elimina junto con el borrador.",
+    ("cadenas_custodia","id"):"Identificador único del archivo privado. Cambia con cada reemplazo.",
+    ("cadenas_custodia","formato"):"Tipo validado del archivo (PDF, JPEG, PNG o WebP).",
+    ("cadenas_custodia","autor_id"):"Cuenta autenticada que adjuntó el archivo.",
+    ("cadenas_custodia","creado_en"):"Instante de carga de la copia actual.",
+    ("muestras","observaciones"):"Observaciones de campo del cliente. Conserva los comentarios anteriores.",
+})
+
+
 def inspect_schema():
     with engine().connect() as db:
         if (
             rows(db, "SELECT max(version) version FROM migraciones_esquema")[0][
                 "version"
             ]
-            != 14
+            != 15
         ):
             raise RuntimeError(
-                "El exportador requiere esquema 14 instalado en una base ficticia."
+                "El exportador requiere esquema 15 instalado en una base ficticia."
             )
         columns = rows(
             db,
@@ -317,7 +344,7 @@ def inspect_schema():
         )
     if {c["table_name"] for c in columns} != set(PURPOSE):
         raise RuntimeError(
-            "El exportador requiere exclusivamente las 17 tablas del esquema 14"
+            "El exportador requiere exclusivamente las 18 tablas del esquema 15"
         )
     return columns, foreign, primary
 
@@ -325,7 +352,7 @@ def inspect_schema():
 def export_erd(columns, foreign, primary):
     lines = [
         "---",
-        "title: Laboratorio Lara Consulting · PostgreSQL v13",
+        "title: Laboratorio Lara Consulting · PostgreSQL v15",
         "config:",
         "  theme: neutral",
         "---",
@@ -397,8 +424,10 @@ def export_erd(columns, foreign, primary):
             )["is_nullable"]
             == "YES"
         )
+        # A foreign key that is itself the primary key allows only one child.
+        child = "o|" if (f["table_name"], f["column_name"]) in pk else "o{"
         lines.append(
-            f'    {f["parent"]} {"|o" if nullable else "||"}--o{{ {f["table_name"]} : "{f["column_name"]}"'
+            f'    {f["parent"]} {"|o" if nullable else "||"}--{child} {f["table_name"]} : "{f["column_name"]}"'
         )
     (ROOT / "docs/database.mmd").write_text("\n".join(lines) + "\n", encoding="utf-8")
     dictionary.append("<!-- END FIELD DICTIONARY -->")
@@ -454,7 +483,7 @@ def export_openapi():
         "openapi": "3.1.0",
         "info": {
             "title": "Laboratorio Lara Consulting",
-            "version": "14.0.0",
+            "version": "15.0.0",
             "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. "
             "ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. "
             "En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. "
@@ -545,6 +574,8 @@ def export_openapi():
                     "id": {"type": "string", "format": "uuid"},
                     "name": {"type": "string"},
                     "organization_name": {"type": ["string", "null"]},
+                    "tax_id": {"type": ["string", "null"]},
+                    "job_title": {"type": ["string", "null"]},
                     "organization_id": {"type": ["string", "null"]},
                     "roles": {"type": "array", "items": {"type": "string"}},
                 },
@@ -1301,6 +1332,40 @@ def export_openapi():
     upload["requestBody"]={"required":True,"description":"Una foto de hasta 10 MiB. operation identifica una recepción registrada por el usuario.","content":images}
     upload["parameters"].append({"name":"change_mode","in":"query","schema":{"type":"boolean"},"description":"Reemplazar el modo de fotografías declaradas al subir una imagen válida."})
     spec["paths"]["/requests/{rid}/photos/{fid}"]["get"]["responses"]["200"]["content"]=images
+    spec["components"]["schemas"]["ReceivedSampleView"]["properties"]["description"] = {"type":"string","description":"Descripción de la muestra. notes conserva las observaciones de campo."}
+    spec["components"]["schemas"]["CustodyFile"] = {
+        "type":["object","null"],"properties":{
+            "id":{"type":"string","format":"uuid"},"mime":{"type":"string"},
+            "created_at":{"type":"string","format":"date-time"}
+        }
+    }
+    request_ops = spec["paths"]["/requests/{rid}"]
+    detail = request_ops["get"]["responses"]["200"]["content"]
+    detail["application/json"]["schema"]["properties"].update({
+        **v.CustodyFields.model_json_schema()["properties"],
+        "project_name":{"type":["string","null"]},
+        "custody_file":{"$ref":"#/components/schemas/CustodyFile"}
+    })
+    spec["components"]["schemas"]["RequestDetail"] = detail["application/json"]["schema"]
+    for op in (request_ops["get"], request_ops["put"],spec["paths"]["/requests"]["post"],spec["paths"]["/requests/{rid}/actions"]["post"]):
+        op["responses"]["200"]["content"] = {"application/json":{"schema":{"$ref":"#/components/schemas/RequestDetail"}}}
+    required = ", ".join(v.REQUIRED_CUSTODY)
+    for op in (request_ops["put"],spec["paths"]["/requests/{rid}/actions"]["post"]):
+        op["description"] = op.get("description","") + " Al enviar y editar enviadas son obligatorios " + required + "."
+    spec["paths"]["/projects"]["get"]["description"] = "scope=catalog solo CLIENT interno. origin sugiere distrito, provincia y departamento si existe una procedencia inequívoca de envíos propios para esa empresa y proyecto."
+    chain = spec["paths"]["/requests/{rid}/custody"]
+    formats = {**images, "application/pdf":{"schema":{"type":"string","format":"binary"}}}
+    chain["get"]["description"] = "Descarga privada para autor CLIENT o ADMIN/MANAGER con acceso. En borrador solo el autor."
+    chain["get"]["parameters"].append({"in":"query","name":"id","schema":{"type":"string","format":"uuid"},"description":"Verifica la copia vigente."})
+    chain["get"]["responses"]["200"]["content"] = formats
+    for method in ("put","delete"):
+        op=chain[method]
+        op.pop("requestBody",None)
+        op["description"]="Solo CLIENT autor durante edición general. Actualiza la versión. PUT adjunta o reemplaza. DELETE retira la cadena."
+        op["parameters"].append({"in":"header","name":"X-Request-Version","required":True,"schema":{"type":"integer","minimum":1}})
+        op["responses"]["200"]["content"]={"application/json":{"schema":{"type":"object","properties":{
+            "version":{"type":"integer"},"custody_file":{"$ref":"#/components/schemas/CustodyFile"}}}}}
+    chain["put"]["requestBody"]={"required":True,"description":"PDF de hasta 20 MiB o imagen fija de hasta 10 MiB y 32 MP.","content":formats}
     (ROOT / "docs/openapi.json").write_text(
         json.dumps(spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )

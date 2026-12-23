@@ -64,6 +64,7 @@ def catalog(query="", page=1, limit=30, code=None):
 
 
 def validate_code(code):
-    if not code or not catalog(code=code)["items"]:
+    matches = catalog(code=code)["items"] if code else []
+    if not matches:
         raise AppError(400, "Proyecto: selecciona un código disponible en el catálogo.")
-    return code
+    return matches[0]["name"]

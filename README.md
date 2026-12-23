@@ -1,6 +1,19 @@
-# Laboratorio Lara Consulting · esquema 14
+# Laboratorio Lara Consulting · esquema 15
 
 Aplicación de solicitudes, recepción, ensayos, informes y cotizaciones. React JavaScript, Vite y Tailwind CSS en `client`. Python 3.12 y Azure Functions HTTP en `api`. PostgreSQL como persistencia real. Interfaz en español y fechas de Lima.
+
+## Fase 1 · Etapa 1 — Solicitud del cliente
+
+Esta entrega cubre las dos páginas de «Software - cliente.pdf». Para una base en versión 14, hacer respaldo, detener las escrituras, aplicar [SQL 13](sql/13_solicitud_cadena_custodia.sql) y actualizar API y cliente juntos. Ver [publicación](docs/deployment.md) y [pruebas](docs/verification.md). Las reglas de recepción, OT, ensayos, informes y cotizaciones siguen vigentes.
+
+1. **Datos del solicitante y del servicio.** La cuenta aporta empresa, RUC, contactos, cargo, correo y teléfono. Corregirlos en una solicitud solo modifica su copia declarada. El envío requiere esos datos salvo el cargo. El número de solicitud o cadena del cliente es independiente del código SOL. La fecha de envío corresponde al despacho físico. Se exigen la referencia, la fecha, el responsable y su teléfono. El correo del responsable y el medio o guía son opcionales. Sin número o sin fecha se puede guardar un borrador.
+2. **Muestras y ensayos.** La descripción física de la muestra es independiente de las observaciones de campo. Los comentarios anteriores permanecen en observaciones. Se conservan el orden, las marcas, los totales y las muestras sin ensayos. El PDF y el Excel incluyen la declaración, despacho, fechas, procedencia, indicaciones, los dos textos y las selecciones de la matriz. Exportan el contenido del formulario y señalan los borradores. El PDF agrupa hasta ocho columnas de ensayos por bloque y muestra el total general.
+3. **Cadena y fotografías.** Adjuntar una copia firmada cuando exista una cadena en papel. El respaldo es opcional para el envío digital. Se admite un PDF de hasta 20 MiB o una imagen fija JPEG, PNG o WebP de hasta 10 MiB y 32 MP. Las fotos del material tienen su propio selector. Se puede descargar, reemplazar o retirar la copia mientras se edita la declaración. Si falla la carga, reintentar o descartar la selección. El borrador guardado conserva su identificador.
+4. **Revisar y enviar.** Comprobar contactos, procedencia, despacho, archivo, fotos, muestras y ensayos. Se permiten borradores parciales en los cuatro pasos. Antes del envío se valida en el servidor la declaración persistida y se registra la cuenta que envió, el instante y la versión. Esta constancia es interna. El envío digital no requiere un adjunto. Los datos se consultan luego en Resumen y muestras.
+
+Para clientes internos, AppControlHH aporta código y nombre del proyecto. Si existe una única procedencia completa en solicitudes enviadas por la misma cuenta para esa empresa y proyecto, se sugiere al seleccionar el proyecto con ubicación vacía. Se excluyen borradores y canceladas. Con proyectos nuevos, discrepancias o datos insuficientes se rellena manualmente. Distrito, provincia y departamento corresponden a las muestras y son editables. Ambas fechas de servicio son opcionales. Los clientes externos mantienen el flujo sin selector de proyecto.
+
+La migración conserva las solicitudes históricas. Pueden leerse sin completar los campos nuevos. Al editar la declaración o enviar se aplican los requisitos actuales. El adjunto y los contactos quedan restringidos al autor y, después del envío, a jefatura y administración. El técnico con asignaciones conserva su alcance de muestras y ensayos.
 
 ## Edición de la última revisión de cotización · esquema 14
 
@@ -88,13 +101,13 @@ La actualización **conserva todos los datos y correlativos**. Azure sigue usand
 1. Respaldar PostgreSQL, conservar los paquetes actuales y detener el backend durante el SQL y la publicación.
 2. Comprobar `SELECT current_database(); SELECT max(version) FROM migraciones_esquema;`. Con versión **8**, ejecutar **`sql/07_actualizacion_borradores.sql` completo**, como propietario, de BEGIN a COMMIT. Si falla, ejecutar ROLLBACK antes de reintentar.
 3. Verificar versión **9** y publicar **api** y **client** coordinadamente. No hacen falta variables, servicios Azure ni cambios de almacenamiento nuevos.
-4. Probar guardar/recuperar borradores desde los tres pasos y consultar motivos de observación/cancelación con cliente y personal.
+4. Probar guardar/recuperar borradores desde los cuatro pasos y consultar motivos de observación/cancelación con cliente y personal.
 
 **No repetir SQL06:** reinicia datos y pertenece únicamente al antecedente 7→8. No ejecutar SQL01 ni demo sobre una base existente. SQL07 solo permite NULL en proyecto aún no seleccionado y código/material de muestras incompletas; mantiene once tablas, relaciones, unicidad de códigos informados, informes y auditoría.
 
 ### Borradores y comentarios
 
-- Guardar borrador está disponible en los tres pasos. Conserva datos parciales, omite filas completamente vacías y permite guardar sin muestras. Los valores introducidos siguen validándose. Al enviar se exige proyecto interno, distrito/provincia/departamento y al menos una muestra completa (Muestra/Tipo); sus ensayos siguen siendo opcionales. Las solicitudes enviadas mantienen sus requisitos actuales.
+- Guardar borrador está disponible en los cuatro pasos. Conserva datos parciales, omite filas completamente vacías y permite guardar sin muestras. Los valores introducidos siguen validándose. Al enviar se exige proyecto interno, distrito/provincia/departamento y al menos una muestra completa (Muestra/Tipo); sus ensayos siguen siendo opcionales. Las solicitudes enviadas mantienen sus requisitos actuales.
 - Estado Solicitud muestra **Borrador** cuando `status=DRAFT`. Es una presentación derivada: el campo físico estado_general y JSON request_status siguen CREATED/CANCELLED/CLOSED. El filtro `request_status=DRAFT` es privado del autor y CREATED excluye borradores. No se añade otro estado físico. Un borrador no puede cancelarse, tampoco por API.
 - Después de guardar se abre la ficha; Editar solicitud recupera el progreso. Versiones y permisos se validan en servidor.
 - Indicaciones generales aparece en el listado Solicitudes y al pie izquierdo del resumen junto a las acciones. Las muestras tienen columna Comentarios. Los textos conservan saltos de línea, se ajustan y no se interpretan como HTML; no se crean bloques vacíos.
@@ -112,7 +125,7 @@ La actualización **conserva todos los datos y correlativos**. Azure sigue usand
 5. Publicar **api** y **client** coordinadamente; conservar variables, origen, proxy, TLS, identidad Blob y comandos de inicio. **No se necesitan nuevas variables ni servicios Azure.** No mezclar paquetes anteriores con esquema 8. No ejecutar SQL01, demo ni SQL06 otra vez sobre esta instalación.
 6. Comprobar login conservado, precios, nueva solicitud sin título, coordenadas por muestra, selección de ensayos, aprobación, recepción e informe. Para revertir, restaurar conjuntamente base y paquetes anteriores.
 
-`python manage.py migrate` instala una base vacía o reconoce el esquema 14. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
+`python manage.py migrate` instala una base vacía o reconoce el esquema 15. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
 
 ## Catálogo y estimaciones económicas
 
@@ -138,7 +151,7 @@ Requisitos: Anaconda/Miniconda, PostgreSQL en ejecución, Python 3.12, Node.js 2
 
 ### Base vacía
 
-En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 14. **No ejecutar 05–12 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
+En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 15. **No ejecutar 05–13 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
 
 ### Ventana 1: backend
 
@@ -174,7 +187,7 @@ python manage.py bootstrap
 func start
 ```
 
-`migrate` instala una base vacía o reconoce el esquema 14. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
+`migrate` instala una base vacía o reconoce el esquema 15. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
 
 ### Ventana 2: frontend
 
@@ -218,7 +231,7 @@ No ejecutar estos GRANT sin sustituir la cuenta real. También puede utilizarse 
 ## Solicitudes y trabajo del laboratorio
 
 - **Datos generales:** proyecto solo para la empresa interna; distrito, provincia y departamento obligatorios. Fecha objetivo entrega resultados, fecha estimada arribo muestra e indicaciones opcionales. No existe nombre/título de solicitud; se identifica mediante su código. Las coordenadas se declaran por muestra, ambas opcionales e independientes. No se asume zona UTM ni sistema geodésico a partir de estos números.
-- **Matriz de muestras:** una fila por muestra, hasta 200. Calicata/sondaje, profundidades, coordenadas y observaciones opcionales; Muestra y Tipo de muestra obligatorios. Recipientes: entero positivo o desconocido; peso: kg positivo, máximo un decimal o desconocido. Añadir ensayo abre un selector por nombre/código/método y categoría, con métodos visibles, solo ensayos activos y selección múltiple. Se reutiliza en Solicitar ensayos y para varias muestras; las selecciones revisadas siguen protegidas. Máximo 40 ensayos por muestra. Cada columna de ensayo muestra el nombre en horizontal y el método debajo, si lo tiene. El valor inicial del catálogo «Por confirmar con laboratorio» se trata como método sin definir: no se muestra en la matriz ni en las exportaciones. El ancho de cada columna se ajusta arrastrando el borde derecho de su cabecera, o con las flechas izquierda/derecha cuando el borde tiene el foco. El doble clic restablece el ancho. Las columnas fijas (Fila, Calicata/sondaje y Muestra) se recolocan según los anchos elegidos. Los anchos solo duran mientras la página sigue abierta y no se guardan. Tiene dos botones pequeños: «Asignar a todas» y «Quitar columna», que retira el ensayo de todas las muestras y no está disponible si ya hay una revisión. Se conserva la duplicación de filas y se retiró el pegado desde Excel. «Exportar PDF» y «Exportar Excel» descargan la tabla tal como está en pantalla, aunque no esté guardada, mediante `POST /sample-matrix/{pdf|xlsx}` (solo CLIENT). El servidor genera el PDF con ReportLab y el .xlsx con la biblioteca estándar de Python.
+- **Matriz de muestras:** una fila por muestra, hasta 200. Calicata/sondaje, profundidades, coordenadas, descripción y observaciones de campo opcionales; Muestra y Tipo de muestra obligatorios. Recipientes: entero positivo o desconocido; peso: kg positivo, máximo un decimal o desconocido. Añadir ensayo abre un selector por nombre/código/método y categoría, con métodos visibles, solo ensayos activos y selección múltiple. Se reutiliza en Solicitar ensayos y para varias muestras; las selecciones revisadas siguen protegidas. Máximo 40 ensayos por muestra. Cada columna de ensayo muestra el nombre en horizontal y el método debajo, si lo tiene. El valor inicial del catálogo «Por confirmar con laboratorio» se trata como método sin definir: no se muestra en la matriz ni en las exportaciones. El ancho de cada columna se ajusta arrastrando el borde derecho de su cabecera, o con las flechas izquierda/derecha cuando el borde tiene el foco. El doble clic restablece el ancho. Las columnas fijas (Fila, Calicata/sondaje y Muestra) se recolocan según los anchos elegidos. Los anchos solo duran mientras la página sigue abierta y no se guardan. Tiene dos botones pequeños: «Asignar a todas» y «Quitar columna», que retira el ensayo de todas las muestras y no está disponible si ya hay una revisión. Se conserva la duplicación de filas y se retiró el pegado desde Excel. «Exportar PDF» y «Exportar Excel» descargan la tabla tal como está en pantalla, aunque no esté guardada, mediante `POST /sample-matrix/{pdf|xlsx}` (solo CLIENT). El servidor genera el PDF con ReportLab y el .xlsx con la biblioteca estándar de Python.
 - **Envío:** se admiten muestras sin ensayos. La etapa interna es WAITING_ASSAYS si alguna muestra carece de ensayos o SUBMITTED cuando todas los tienen. Estas etapas controlan envío, privacidad y recepción; no son el Estado Solicitud visible. Los conteos muestran por separado revisiones pendientes y muestras sin ensayos.
 - **Edición antes de aprobar:** el autor CLIENT puede editar antes de aprobación, también después de enviar. Desde el envío, el proyecto no cambia. Una muestra recibida conserva su identidad y datos declarados: no se elimina ni se modifica; se pueden incorporar ensayos después. Cambios concurrentes devuelven conflicto para recargar antes de reintentar.
 - **Recepción:** jefatura recibe solicitudes enviadas, incluso pendientes de ensayos. TECH recibe solo muestras asignadas de solicitudes aprobadas. Recipientes y peso recibidos son datos independientes de los declarados; fecha/hora y transporte se aplican al grupo seleccionado. Recepciones parciales y correcciones mantienen historial y motivo.
@@ -308,7 +321,7 @@ npm test
 npm run build
 ```
 
-Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 14, por ejemplo lab_lc_v14_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
+Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 15, por ejemplo lab_lc_v15_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
 
 `scripts/verify_schema9.py` verifica instalación limpia y migración8→9 sin pérdida de registros usando únicamente lab_lc_v9_clean_test y lab_lc_v9_migration_test, vacías y locales. Configurar TEST_CLEAN_DATABASE_URL y TEST_MIGRATION_DATABASE_URL privados. Comprueba columnas, todos los registros, correlativos, versión y triggers, y rechaza repetir la migración.
 
@@ -525,6 +538,19 @@ Solicitud del autor; empresa conservada y código externo de proyecto sin FK ent
 | `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
 | `actualizado_en` | `timestamptz` | Sí | `now()` | — | Instante del último cambio de la solicitud o cualquiera de sus elementos. |
 | `columnas_ensayos` | `uuid_array` | Sí | `'{}'::uuid[]` | — | UUID de ensayos en el orden de columnas elegido, incluso sin marcas. |
+| `nombre_proyecto` | `text` | No | `NULL` | — | Nombre de AppControlHH al seleccionar el código. Puede faltar en datos anteriores. |
+| `empresa_solicitante` | `text` | No | `NULL` | — | Razón social declarada para el servicio. No cambia la empresa vinculada. |
+| `ruc_solicitante` | `text` | No | `NULL` | — | RUC declarado en la cadena de custodia. |
+| `contactos_solicitante` | `text` | No | `NULL` | — | Persona o personas de contacto declaradas. |
+| `cargo_solicitante` | `text` | No | `NULL` | — | Cargo opcional de contacto. |
+| `correo_solicitante` | `text` | No | `NULL` | — | Correo de contacto del servicio. |
+| `telefono_solicitante` | `text` | No | `NULL` | — | Teléfono o teléfonos de contacto. |
+| `referencia_cadena` | `text` | No | `NULL` | — | Número del cliente, independiente del correlativo SOL. |
+| `fecha_envio` | `date` | No | `NULL` | — | Fecha de despacho declarada por el cliente, distinta del envío digital y del arribo. |
+| `responsable_envio` | `text` | No | `NULL` | — | Persona responsable del despacho. |
+| `telefono_envio` | `text` | No | `NULL` | — | Teléfono del responsable del despacho. |
+| `correo_envio` | `text` | No | `NULL` | — | Correo opcional del responsable del despacho. |
+| `medio_envio` | `text` | No | `NULL` | — | Medio de envío o guía opcional. |
 
 ### muestras
 
@@ -543,7 +569,7 @@ Una identidad de muestra desde la declaración hasta la recepción. Conserva la 
 | `profundidad_final` | `numeric` | No | `NULL` | — | Profundidad final en metros, opcional y no menor que la inicial; precisión almacenada conservada, visualización con dos decimales. |
 | `cantidad` | `numeric` | No | `NULL` | — | Cantidad declarada de recipientes enteros positivos; NULL significa desconocida. |
 | `peso` | `numeric` | No | `NULL` | — | Peso declarado en kg, positivo, finito, opcional y con máximo un decimal; se rechaza precisión incompatible sin redondear. |
-| `observaciones` | `text` | Sí | `''::text` | — | Observaciones declaradas por el cliente; describe aquí los componentes de una mezcla. |
+| `observaciones` | `text` | Sí | `''::text` | — | Observaciones de campo del cliente. Conserva los comentarios anteriores. |
 | `recibido_en` | `timestamptz` | No | `NULL` | — | Fecha y hora efectivas de la última recepción; NULL si no llegó. |
 | `recibido_por` | `uuid` | No | `NULL` | usuarios.id | Persona del laboratorio que registró la recepción actual. |
 | `transporte` | `text` | Sí | `''::text` | — | Transporte, vehículo o persona que entregó la muestra. |
@@ -556,6 +582,7 @@ Una identidad de muestra desde la declaración hasta la recepción. Conserva la 
 | `fecha_muestreo` | `date` | No | `NULL` | — | Fecha local de muestreo en Lima. |
 | `hora_muestreo` | `time_without_time_zone` | No | `NULL` | — | Hora local opcional, requiere fecha. |
 | `posicion` | `integer` | Sí | `0` | — | Orden de declaración de la muestra. |
+| `descripcion_muestra` | `text` | Sí | `''::text` | — | Descripción física declarada de la muestra. |
 
 ### ensayos_muestra
 
@@ -730,5 +757,17 @@ Fotografías privadas de una solicitud o una operación de recepción.
 | `formato` | `text` | Sí | `Sin valor; debe suministrarse` | — | Tipo MIME verificado de la imagen. |
 | `autor_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Usuario responsable del evento; puede ser NULL en un evento del sistema. |
 | `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
+
+### cadenas_custodia
+
+Respaldo opcional de la cadena declarada, separado de las fotos del material.
+
+| Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
+|---|---|---|---|---|---|
+| `solicitud_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | PK; solicitudes.id | Una cadena vigente por solicitud. Se elimina junto con el borrador. |
+| `id` | `uuid` | Sí | `gen_random_uuid()` | — | Identificador único del archivo privado. Cambia con cada reemplazo. |
+| `formato` | `text` | Sí | `Sin valor; debe suministrarse` | — | Tipo validado del archivo (PDF, JPEG, PNG o WebP). |
+| `autor_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Cuenta autenticada que adjuntó el archivo. |
+| `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de carga de la copia actual. |
 
 <!-- END FIELD DICTIONARY -->

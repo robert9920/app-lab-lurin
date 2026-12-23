@@ -1,3 +1,5 @@
+import { projectLabel } from "../services/custody";
+import { CustodySummary } from "../components/RequestCustody";
 import { PhotoGallery } from "../components/RequestPhotos";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { useState, useEffect } from "react";
@@ -173,7 +175,9 @@ export default function RequestDetail() {
       {r ? (
         <>
           <PageHead
-            eyebrow={[r.code, r.project.code].filter(Boolean).join(" · ")}
+            eyebrow={[r.code, projectLabel(r.project.code, r.project.name)]
+              .filter(Boolean)
+              .join(" · ")}
             title={r.code}
             description={[
               r.project.organization_name,
@@ -232,6 +236,7 @@ export default function RequestDetail() {
                   objetivo entrega resultados: {fmtDate(r.target_date)} · OT:{" "}
                   {r.codigo_ot || "Sin OT"} · Versión {r.version}
                 </p>
+                <CustodySummary data={r} rid={r.id} saved={r.custody_file} />
                 <div className="table-scroll">
                   <table>
                     <thead>
@@ -243,7 +248,16 @@ export default function RequestDetail() {
                           ["material", "Material / cantidad"],
                           ["assays", "Ensayos solicitados"],
                           ["condition", "Recepción"],
-                          ["notes", "Comentarios", "comments-column"],
+                          [
+                            "description",
+                            "Descripción de la muestra",
+                            "comments-column",
+                          ],
+                          [
+                            "notes",
+                            "Observaciones de campo",
+                            "comments-column",
+                          ],
                         ].map(([key, label, className]) => (
                           <SortHeader
                             key={key}
@@ -260,7 +274,7 @@ export default function RequestDetail() {
                     <tbody>
                       {!r.samples.length && (
                         <tr>
-                          <td colSpan={7}>
+                          <td colSpan={8}>
                             Todavía no has registrado muestras.
                           </td>
                         </tr>
@@ -282,6 +296,7 @@ export default function RequestDetail() {
                           value: (s) => conditionRank(s.condition),
                           type: "number",
                         },
+                        description: { value: (s) => s.description },
                         notes: { value: (s) => s.notes },
                       }).map((s) => (
                         <tr key={s.id}>
@@ -330,6 +345,13 @@ export default function RequestDetail() {
                           </td>
                           <td>
                             <Badge state={s.condition} />
+                          </td>
+                          <td className="comments-column">
+                            {s.description && (
+                              <span className="comment-text">
+                                {s.description}
+                              </span>
+                            )}
                           </td>
                           <td className="comments-column">
                             {s.notes && (

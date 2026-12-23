@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Laboratorio Lara Consulting",
-    "version": "14.0.0",
+    "version": "15.0.0",
     "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. Los lotes de /work son transaccionales. Cada informe se hace visible al confirmar la carga."
   },
   "servers": [
@@ -965,7 +965,8 @@
               "default": 30
             }
           }
-        ]
+        ],
+        "description": "scope=catalog solo CLIENT interno. origin sugiere distrito, provincia y departamento si existe una procedencia inequívoca de envíos propios para esa empresa y proyecto."
       }
     },
     "/catalog": {
@@ -1472,7 +1473,14 @@
         "summary": "requests",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestDetail"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validación"
@@ -1554,152 +1562,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "project_id": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "description": "Código de catálogo o EXTERNO; no UUID/FK. NULL solo en borrador interno incompleto."
-                    },
-                    "status": {
-                      "enum": [
-                        "DRAFT",
-                        "WAITING_ASSAYS",
-                        "SUBMITTED",
-                        "OBSERVED",
-                        "APPROVED",
-                        "REJECTED",
-                        "CLOSED"
-                      ]
-                    },
-                    "can_edit_assays": {
-                      "type": "boolean",
-                      "description": "Autor CLIENT de solicitud aprobada abierta; PUT /requests/{rid}/assays solo modifica selecciones no aprobadas."
-                    },
-                    "undefined_samples": {
-                      "type": "integer"
-                    },
-                    "unapproved_count": {
-                      "type": "integer"
-                    },
-                    "can_delete_draft": {
-                      "type": "boolean"
-                    },
-                    "can_edit": {
-                      "type": "boolean",
-                      "description": "Autor CLIENT antes de aprobación; declaración recibida protegida."
-                    },
-                    "is_internal": {
-                      "type": "boolean"
-                    },
-                    "district": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "province": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "department": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "target_date": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "format": "date",
-                      "description": "Fecha objetivo entrega resultados."
-                    },
-                    "estimated_arrival_date": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "format": "date",
-                      "description": "Fecha estimada arribo muestra."
-                    },
-                    "codigo_ot": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "request_status": {
-                      "enum": [
-                        "CREATED",
-                        "CANCELLED",
-                        "CLOSED"
-                      ]
-                    },
-                    "can_cancel": {
-                      "type": "boolean"
-                    },
-                    "assay_counts": {
-                      "type": "object",
-                      "properties": {
-                        "PENDING_REVIEW": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "PENDING_EXECUTION": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "RUNNING": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "WAITING_ASSAYS": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "REJECTED": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "COMPLETED": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "CANCELLED": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "OBSERVED": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
-                      }
-                    },
-                    "tasks": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/WorkTask"
-                      }
-                    },
-                    "samples": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/ReceivedSampleView"
-                      }
-                    },
-                    "activity": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/HistoryEntry"
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/RequestDetail"
                 }
               }
             }
@@ -1760,7 +1623,14 @@
         "summary": "request detail",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestDetail"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validación"
@@ -1845,7 +1715,7 @@
             }
           }
         },
-        "description": "DRAFT usa DraftEdit parcial; las solicitudes enviadas exigen RequestEdit completo. La API decide desde el estado almacenado y comprueba versión/autor; no hay bandera de relajación elegible por cliente."
+        "description": "DRAFT usa DraftEdit parcial; las solicitudes enviadas exigen RequestEdit completo. La API decide desde el estado almacenado y comprueba versión/autor; no hay bandera de relajación elegible por cliente. Al enviar y editar enviadas son obligatorios applicant_company, applicant_tax_id, applicant_contacts, applicant_email, applicant_phone, custody_reference, dispatch_date, sender_name, sender_phone."
       },
       "delete": {
         "operationId": "request_detail_delete",
@@ -1954,7 +1824,14 @@
         "summary": "actions",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestDetail"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validación"
@@ -2032,7 +1909,7 @@
             }
           }
         },
-        "description": "Las acciones legacy approve y reject devuelven 409. Usar /assays/review o cancel con motivo. submit exige declaración completa (incluidas muestras), admitiendo muestras sin ensayos. Un DRAFT no puede cancelarse. Cancelación por autor CLIENT o MANAGER: versión, transacción, conserva completados/rechazados e informes. close exige MANAGER, al menos un completado, muestras definidas, trabajo resuelto e informe. Canceladas/cerradas sin escrituras."
+        "description": "Las acciones legacy approve y reject devuelven 409. Usar /assays/review o cancel con motivo. submit exige declaración completa (incluidas muestras), admitiendo muestras sin ensayos. Un DRAFT no puede cancelarse. Cancelación por autor CLIENT o MANAGER: versión, transacción, conserva completados/rechazados e informes. close exige MANAGER, al menos un completado, muestras definidas, trabajo resuelto e informe. Canceladas/cerradas sin escrituras. Al enviar y editar enviadas son obligatorios applicant_company, applicant_tax_id, applicant_contacts, applicant_email, applicant_phone, custody_reference, dispatch_date, sender_name, sender_phone."
       }
     },
     "/requests/{rid}/receptions": {
@@ -3741,6 +3618,330 @@
         ]
       }
     },
+    "/requests/{rid}/custody": {
+      "get": {
+        "operationId": "custody_get",
+        "summary": "custody",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Verifica la copia vigente."
+          }
+        ],
+        "description": "Descarga privada para autor CLIENT o ADMIN/MANAGER con acceso. En borrador solo el autor."
+      },
+      "put": {
+        "operationId": "custody_put",
+        "summary": "custody",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer"
+                    },
+                    "custody_file": {
+                      "$ref": "#/components/schemas/CustodyFile"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Request-Version",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "description": "Solo CLIENT autor durante edición general. Actualiza la versión. PUT adjunta o reemplaza. DELETE retira la cadena.",
+        "requestBody": {
+          "required": true,
+          "description": "PDF de hasta 20 MiB o imagen fija de hasta 10 MiB y 32 MP.",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "custody_delete",
+        "summary": "custody",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer"
+                    },
+                    "custody_file": {
+                      "$ref": "#/components/schemas/CustodyFile"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Request-Version",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "description": "Solo CLIENT autor durante edición general. Actualiza la versión. PUT adjunta o reemplaza. DELETE retira la cadena."
+      }
+    },
     "/quotes": {
       "get": {
         "operationId": "quote_history_get",
@@ -5169,6 +5370,18 @@
                   "null"
                 ]
               },
+              "tax_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "job_title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "organization_id": {
                 "type": [
                   "string",
@@ -5448,6 +5661,10 @@
               "null"
             ],
             "description": "Metros; presentación con dos decimales sin modificar la precisión almacenada."
+          },
+          "description": {
+            "type": "string",
+            "description": "Descripción de la muestra. notes conserva las observaciones de campo."
           }
         }
       },
@@ -5612,6 +5829,12 @@
             "title": "Notes",
             "type": "string"
           },
+          "description": {
+            "default": "",
+            "maxLength": 3000,
+            "title": "Description",
+            "type": "string"
+          },
           "assay_ids": {
             "items": {
               "format": "uuid",
@@ -5636,6 +5859,162 @@
             "exclusiveMinimum": 0,
             "title": "Version",
             "type": "integer"
+          },
+          "applicant_company": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Company"
+          },
+          "applicant_tax_id": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Tax Id"
+          },
+          "applicant_contacts": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Contacts"
+          },
+          "applicant_position": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Position"
+          },
+          "applicant_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Email"
+          },
+          "applicant_phone": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Phone"
+          },
+          "custody_reference": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Custody Reference"
+          },
+          "dispatch_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dispatch Date"
+          },
+          "sender_name": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Name"
+          },
+          "sender_phone": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Phone"
+          },
+          "sender_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Email"
+          },
+          "shipping_method": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Shipping Method"
           },
           "assay_columns": {
             "anyOf": [
@@ -6354,6 +6733,12 @@
             "title": "Notes",
             "type": "string"
           },
+          "description": {
+            "default": "",
+            "maxLength": 3000,
+            "title": "Description",
+            "type": "string"
+          },
           "assay_ids": {
             "items": {
               "format": "uuid",
@@ -6370,6 +6755,162 @@
       "DraftCreate": {
         "additionalProperties": false,
         "properties": {
+          "applicant_company": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Company"
+          },
+          "applicant_tax_id": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Tax Id"
+          },
+          "applicant_contacts": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Contacts"
+          },
+          "applicant_position": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Position"
+          },
+          "applicant_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Email"
+          },
+          "applicant_phone": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Phone"
+          },
+          "custody_reference": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Custody Reference"
+          },
+          "dispatch_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dispatch Date"
+          },
+          "sender_name": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Name"
+          },
+          "sender_phone": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Phone"
+          },
+          "sender_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Email"
+          },
+          "shipping_method": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Shipping Method"
+          },
           "assay_columns": {
             "anyOf": [
               {
@@ -6507,6 +7048,162 @@
             "exclusiveMinimum": 0,
             "title": "Version",
             "type": "integer"
+          },
+          "applicant_company": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Company"
+          },
+          "applicant_tax_id": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Tax Id"
+          },
+          "applicant_contacts": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Contacts"
+          },
+          "applicant_position": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Position"
+          },
+          "applicant_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Email"
+          },
+          "applicant_phone": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Phone"
+          },
+          "custody_reference": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Custody Reference"
+          },
+          "dispatch_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dispatch Date"
+          },
+          "sender_name": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Name"
+          },
+          "sender_phone": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Phone"
+          },
+          "sender_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Email"
+          },
+          "shipping_method": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Shipping Method"
           },
           "assay_columns": {
             "anyOf": [
@@ -7214,7 +7911,6 @@
           },
           "client_code": {
             "default": "",
-            "maxLength": 300,
             "title": "Client Code",
             "type": "string"
           },
@@ -7278,6 +7974,12 @@
             "title": "Notes",
             "type": "string"
           },
+          "description": {
+            "default": "",
+            "maxLength": 3000,
+            "title": "Description",
+            "type": "string"
+          },
           "assay_ids": {
             "items": {
               "format": "uuid",
@@ -7294,6 +7996,199 @@
       "SampleMatrixExport": {
         "additionalProperties": false,
         "properties": {
+          "applicant_company": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Company"
+          },
+          "applicant_tax_id": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Tax Id"
+          },
+          "applicant_contacts": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Contacts"
+          },
+          "applicant_position": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Position"
+          },
+          "applicant_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Email"
+          },
+          "applicant_phone": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Phone"
+          },
+          "custody_reference": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Custody Reference"
+          },
+          "dispatch_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dispatch Date"
+          },
+          "sender_name": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Name"
+          },
+          "sender_phone": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Phone"
+          },
+          "sender_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Email"
+          },
+          "shipping_method": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Shipping Method"
+          },
+          "draft": {
+            "default": true,
+            "title": "Draft",
+            "type": "boolean"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Date"
+          },
+          "estimated_arrival_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Estimated Arrival Date"
+          },
           "code": {
             "default": "",
             "maxLength": 30,
@@ -7302,7 +8197,7 @@
           },
           "project": {
             "default": "",
-            "maxLength": 200,
+            "maxLength": 2000,
             "title": "Project",
             "type": "string"
           },
@@ -7990,6 +8885,338 @@
                 }
               }
             }
+          }
+        }
+      },
+      "CustodyFile": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RequestDetail": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código de catálogo o EXTERNO; no UUID/FK. NULL solo en borrador interno incompleto."
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "WAITING_ASSAYS",
+              "SUBMITTED",
+              "OBSERVED",
+              "APPROVED",
+              "REJECTED",
+              "CLOSED"
+            ]
+          },
+          "can_edit_assays": {
+            "type": "boolean",
+            "description": "Autor CLIENT de solicitud aprobada abierta; PUT /requests/{rid}/assays solo modifica selecciones no aprobadas."
+          },
+          "undefined_samples": {
+            "type": "integer"
+          },
+          "unapproved_count": {
+            "type": "integer"
+          },
+          "can_delete_draft": {
+            "type": "boolean"
+          },
+          "can_edit": {
+            "type": "boolean",
+            "description": "Autor CLIENT antes de aprobación; declaración recibida protegida."
+          },
+          "is_internal": {
+            "type": "boolean"
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "province": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Fecha objetivo entrega resultados."
+          },
+          "estimated_arrival_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Fecha estimada arribo muestra."
+          },
+          "codigo_ot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_status": {
+            "enum": [
+              "CREATED",
+              "CANCELLED",
+              "CLOSED"
+            ]
+          },
+          "can_cancel": {
+            "type": "boolean"
+          },
+          "assay_counts": {
+            "type": "object",
+            "properties": {
+              "PENDING_REVIEW": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "PENDING_EXECUTION": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "RUNNING": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "WAITING_ASSAYS": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "REJECTED": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "COMPLETED": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "CANCELLED": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "OBSERVED": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkTask"
+            }
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedSampleView"
+            }
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntry"
+            }
+          },
+          "applicant_company": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Company"
+          },
+          "applicant_tax_id": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Tax Id"
+          },
+          "applicant_contacts": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Contacts"
+          },
+          "applicant_position": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Position"
+          },
+          "applicant_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Email"
+          },
+          "applicant_phone": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Applicant Phone"
+          },
+          "custody_reference": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Custody Reference"
+          },
+          "dispatch_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dispatch Date"
+          },
+          "sender_name": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Name"
+          },
+          "sender_phone": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Phone"
+          },
+          "sender_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Email"
+          },
+          "shipping_method": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Shipping Method"
+          },
+          "project_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "custody_file": {
+            "$ref": "#/components/schemas/CustodyFile"
           }
         }
       }

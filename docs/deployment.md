@@ -1,5 +1,21 @@
 # Publicación en Azure desde VS Code
 
+## Solicitud del cliente · actualizar de 14 a 15
+
+1. Consultar en pgAdmin la base y la versión antes de elegir el script. El destino local es `lab_lc_v3` y el de Azure es `lab_lc`.
+
+   ```sql
+   SELECT current_database(), max(version) FROM migraciones_esquema;
+   ```
+
+2. Respaldar PostgreSQL y los archivos privados. Suspender escrituras y detener la API durante el cambio. Si la versión es 13, aplicar primero la actualización 13→14 descrita abajo. Si es 14, ejecutar **solo [SQL 13](../sql/13_solicitud_cadena_custodia.sql)** completo como propietario. La transacción comprueba la versión y conserva registros y correlativos. No repetir si ya devuelve 15. En una instalación nueva usar 01 y 02, sin las migraciones históricas.
+3. Confirmar versión 15. Si existe `lab_runtime`, SQL 13 concede SELECT, INSERT y DELETE sobre `cadenas_custodia`. Para un rol propio con permisos por columna conceder también lectura y escritura en los campos nuevos de solicitudes y muestras. No ejecutar scripts de limpieza.
+4. En local reiniciar las dos ventanas habituales de Anaconda (`func start` en api y `npm run dev` en client). En Azure publicar primero **api** y luego **client** desde VS Code. Reanudar el servicio con ambas versiones compatibles. No se agregan dependencias, variables, contenedores ni servicios.
+5. Confirmar que la identidad de Functions conserva lectura, escritura y eliminación en el contenedor privado. Se reutiliza el directorio privado local o el mismo contenedor de fotos. Los objetos de cadena usan `fotos/solicitud/{id}/cadena-{uuid}` para incluirlos en la limpieza de borradores. La API entrega los bytes solo tras autorizar la solicitud. Un reemplazo elimina la copia previa después de confirmar la transacción.
+6. Probar con una cuenta cliente un borrador, un adjunto, su descarga y el envío. Verificar un segundo usuario sin acceso al borrador, la lectura de jefatura tras enviar y las exportaciones PDF y Excel. Comprobar que los proyectos internos muestran código y nombre. La procedencia se sugiere desde el historial propio cuando es inequívoca. AppControlHH conserva SELECT de dos columnas.
+
+Ante una incidencia, detener escrituras antes de volver a una versión compatible. No retirar las columnas ni eliminar los archivos nuevos. Si se requiere restaurar, conservar primero las altas posteriores y recuperar la base y los archivos del mismo punto. Los apartados siguientes describen versiones anteriores.
+
 ## Actualizar del esquema 13 al 14 (edición de revisiones de cotización)
 
 Esta entrega **sí cambia el esquema**. Ejecuta el SQL antes de publicar: la api nueva necesita el trigger y el permiso nuevos para editar revisiones.
@@ -146,7 +162,7 @@ En local aplica el mismo SQL a **lab_lc_v3** si está en versión 10, instala la
 
 No se requiere un recurso nuevo. Añadir al presupuesto de PostgreSQL un pool de contadores de hasta dos conexiones por proceso de Functions, además de las cinco conexiones del pool normal. El cupo de IP del proxy se aplica por instancia. Si se debe revertir, preservar los PDF y las emisiones registradas desde el corte y restaurar la base y paquetes compatibles con la política de recuperación.
 
-Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 14), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–12 son actualizaciones para bases existentes.
+Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 15), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–13 son actualizaciones para bases existentes.
 
 ## Antecedente: esquema 8 → 9 sin eliminar datos
 

@@ -51,6 +51,8 @@ def public_user(user):
             "roles",
             "organization_id",
             "organization_name",
+            "tax_id",
+            "job_title",
             "phone",
             "is_internal",
         )
@@ -112,7 +114,7 @@ def session(db, req, *, track_activity=True):
     token = token_from(req)
     user = one(
         db,
-        "SELECT u.*,o.nombre organization_name,coalesce(o.es_interna,false) es_interna,s.vence_en,s.ultimo_acceso FROM sesiones s JOIN usuarios u ON u.id=s.usuario_id LEFT JOIN empresas o ON o.id=u.empresa_id\n        WHERE s.hash_token=:hash AND u.activo FOR SHARE OF u",
+        "SELECT u.*,o.nombre organization_name,o.identificacion_tributaria,coalesce(o.es_interna,false) es_interna,s.vence_en,s.ultimo_acceso FROM sesiones s JOIN usuarios u ON u.id=s.usuario_id LEFT JOIN empresas o ON o.id=u.empresa_id\n        WHERE s.hash_token=:hash AND u.activo FOR SHARE OF u",
         hash=digest(token),
     )
     now = datetime.now(timezone.utc)

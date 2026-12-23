@@ -10,7 +10,7 @@ from database import execute, one
 from security import hasher
 from services import draft_cleanup, storage
 from services.connection_history import connected_user, record_connection
-from test_workflow import RID, identity, invoke
+from test_workflow import CUSTODY, RID, identity, invoke
 
 
 def test_delete_draft_cascades_and_retries_photos(db, users, monkeypatch):
@@ -90,6 +90,7 @@ def test_submitted_request_protected_even_with_current_version(db, users):
             "requests",
             "POST",
             {
+                **CUSTODY,
                 "project_id": "DEMO-001",
                 "district": "Lurín",
                 "province": "Lima",

@@ -40,6 +40,7 @@ class Sample(Model):
     easting: Decimal | None = Field(default=None, allow_inf_nan=False)
     northing: Decimal | None = Field(default=None, allow_inf_nan=False)
     notes: str = Field(default="", max_length=3000)
+    description: str = Field(default="", max_length=3000)
     assay_ids: list[UUID] = Field(default_factory=list, max_length=40)
 
     @model_validator(mode="after")
@@ -53,7 +54,44 @@ class Sample(Model):
         return self
 
 
-class RequestCreate(Model):
+class CustodyFields(Model):
+    """Editable copies, independent from the account and organization records."""
+
+    applicant_company: str | None = Field(default=None, max_length=250)
+    applicant_tax_id: str | None = Field(default=None, max_length=40)
+    applicant_contacts: str | None = Field(default=None, max_length=400)
+    applicant_position: str | None = Field(default=None, max_length=200)
+    applicant_email: EmailStr | None = None
+    applicant_phone: str | None = Field(default=None, max_length=120)
+    custody_reference: str | None = Field(default=None, max_length=150)
+    dispatch_date: date | None = None
+    sender_name: str | None = Field(default=None, max_length=250)
+    sender_phone: str | None = Field(default=None, max_length=120)
+    sender_email: EmailStr | None = None
+    shipping_method: str | None = Field(default=None, max_length=250)
+
+    @field_validator("*", mode="before", check_fields=False)
+    @classmethod
+    def blank_custody_value(cls, value, info):
+        if info.field_name in CustodyFields.model_fields and isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+
+REQUIRED_CUSTODY = {
+    "applicant_company": "Empresa solicitante",
+    "applicant_tax_id": "RUC",
+    "applicant_contacts": "Contacto(s)",
+    "applicant_email": "Correo electrónico",
+    "applicant_phone": "Teléfono",
+    "custody_reference": "N.º de solicitud o cadena de custodia del cliente",
+    "dispatch_date": "Fecha de envío",
+    "sender_name": "Personal responsable del envío",
+    "sender_phone": "Teléfono del responsable",
+}
+
+
+class RequestCreate(CustodyFields):
     assay_columns: list[UUID] | None = Field(default=None, max_length=1000)
     draft_key: UUID | None = None
     project_id: str | None = Field(default=None, min_length=1, max_length=100)
@@ -74,7 +112,7 @@ class MatrixRow(Model):
     """Raw cells of the sample matrix; a draft can still hold incomplete values."""
 
     borehole: str = Field(default="", max_length=100)
-    client_code: str = Field(default="", max_length=300)
+    client_code: str = ""
     depth_from: str = Field(default="", max_length=30)
     depth_to: str = Field(default="", max_length=30)
     material: str = Field(default="", max_length=100)
@@ -85,12 +123,17 @@ class MatrixRow(Model):
     easting: str = Field(default="", max_length=30)
     northing: str = Field(default="", max_length=30)
     notes: str = Field(default="", max_length=3000)
+    description: str = Field(default="", max_length=3000)
     assay_ids: list[UUID] = Field(default_factory=list, max_length=40)
 
 
-class SampleMatrixExport(Model):
+class SampleMatrixExport(CustodyFields):
+    draft: bool = True
+    notes: str = Field(default="", max_length=5000)
+    target_date: date | None = None
+    estimated_arrival_date: date | None = None
     code: str = Field(default="", max_length=30)
-    project: str = Field(default="", max_length=200)
+    project: str = Field(default="", max_length=2000)
     district: str = Field(default="", max_length=100)
     province: str = Field(default="", max_length=100)
     department: str = Field(default="", max_length=100)
@@ -129,7 +172,7 @@ def complete_request(values):
     from errors import AppError
 
     try:
-        return RequestCreate.model_validate(values)
+        declaration = RequestCreate.model_validate(values)
     except ValidationError as error:
         labels = {
             "district": "Distrito",
@@ -148,6 +191,11 @@ def complete_request(values):
             if label not in missing:
                 missing.append(label)
         raise AppError(400, "Completa o revisa antes de enviar: " + "; ".join(missing) + ".") from None
+
+    missing = [label for key, label in REQUIRED_CUSTODY.items() if not getattr(declaration, key)]
+    if missing:
+        raise AppError(400, "Completa los datos de la cadena antes de enviar: " + ", ".join(missing) + ".")
+    return declaration
 
 
 class SampleAssays(Model):

@@ -98,7 +98,25 @@ def projects(db, req):
         from services.projects import catalog
 
         page, limit = paging(req)
-        return catalog(req.params.get("q", ""), page, limit)
+        result = catalog(req.params.get("q", ""), page, limit)
+        # Only the author's own sent declarations. Ambiguous origins stay manual.
+        codes = [item["code"] for item in result["items"]]
+        if codes:
+            previous = rows(
+                db,
+                """SELECT proyecto_id, min(distrito) distrito, min(provincia) provincia,
+                min(departamento) departamento FROM solicitudes WHERE creado_por=:uid AND empresa_id=:org
+                AND proyecto_id=ANY(:codes) AND estado_solicitud <> 'DRAFT' AND estado_general <> 'CANCELLED'
+                AND distrito IS NOT NULL AND provincia IS NOT NULL AND departamento IS NOT NULL
+                GROUP BY proyecto_id HAVING count(DISTINCT (distrito,provincia,departamento))=1""",
+                uid=u["id"],
+                org=org["id"],
+                codes=codes,
+            )
+            by_code = {row.pop("project_id"): row for row in previous}
+            for item in result["items"]:
+                item["origin"] = by_code.get(item["code"])
+        return result
     if req.params.get("scope", "requests") != "requests":
         raise AppError(400, "Filtro de proyectos inválido.")
     return rows(
@@ -186,7 +204,10 @@ def requests(db, req):
     result = page_result(
         db,
         req,
-        "SELECT r.*,r.proyecto_id project_code,r.proyecto_id project_name,author.nombre requester_name,org.nombre organization_name",
+        "SELECT r.id,r.codigo,r.proyecto_id,r.empresa_id,r.creado_por,r.distrito,r.provincia,r.departamento,"
+        "r.codigo_ot,r.estado_solicitud,r.estado_general,r.observaciones,r.fecha_objetivo,r.fecha_estimada_arribo,"
+        "r.version,r.creado_en,r.actualizado_en,r.columnas_ensayos,r.proyecto_id project_code,"
+        "r.proyecto_id project_name,author.nombre requester_name,org.nombre organization_name",
         "FROM solicitudes r JOIN usuarios author ON author.id=r.creado_por JOIN empresas org ON org.id=r.empresa_id",
         where,
         params,

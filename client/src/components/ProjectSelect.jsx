@@ -3,7 +3,12 @@ import { useEffect, useId, useState } from "react";
 import { Loading, ErrorBox } from "./ui";
 import { api, messageOf } from "../services/api";
 
-export default function ProjectSelect({ value, onChange, disabled = false }) {
+export default function ProjectSelect({
+  value,
+  label,
+  onChange,
+  disabled = false,
+}) {
   const id = useId(),
     [query, setQuery] = useState(value || ""),
     [open, setOpen] = useState(false),
@@ -45,7 +50,7 @@ export default function ProjectSelect({ value, onChange, disabled = false }) {
     };
   }, [query, open, disabled, retry, setError]);
   function choose(p) {
-    onChange(p.code);
+    onChange(p.code, p);
     setQuery(p.code + " - " + p.name);
     setOpen(false);
   }
@@ -77,15 +82,7 @@ export default function ProjectSelect({ value, onChange, disabled = false }) {
         autoComplete="off"
         required
         disabled={disabled}
-        value={
-          open
-            ? query
-            : value
-              ? query.startsWith(value + " - ")
-                ? query
-                : value
-              : query
-        }
+        value={open ? query : label || value || query}
         placeholder="Escribe código o nombre"
         onFocus={() => {
           if (!disabled) {
