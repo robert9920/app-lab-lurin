@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Laboratorio Lara Consulting",
-    "version": "15.0.0",
-    "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. Los lotes de /work son transaccionales. Cada informe se hace visible al confirmar la carga."
+    "version": "16.0.0",
+    "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. ADMIN administra; MANAGER dirige el laboratorio y cierra; QUOTER (Comercial) revisa ensayos, cotiza y cancela solicitudes; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. Los lotes de /work son transaccionales. Cada informe se hace visible al confirmar la carga."
   },
   "servers": [
     {
@@ -212,6 +212,84 @@
         ]
       }
     },
+    "/auth/password": {
+      "post": {
+        "operationId": "choose_password_post",
+        "summary": "choose password",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnPassword"
+              }
+            }
+          }
+        },
+        "description": "Sustituye la contraseña temporal: 15 a 128 caracteres con mayúscula, minúscula y número, distinta de la temporal. Cierra las demás sesiones de la cuenta. 409 si la contraseña ya es propia."
+      }
+    },
     "/management/data": {
       "get": {
         "operationId": "admin_data_get",
@@ -300,7 +378,7 @@
           }
         },
         "parameters": [],
-        "description": "Requiere ADMIN. Última autenticación, consulta o acción completada por usuario."
+        "description": "ADMIN recibe todo. MANAGER sin ADMIN recibe solo catalog. Última autenticación, consulta o acción completada por usuario."
       }
     },
     "/management/organizations": {
@@ -712,7 +790,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requiere ADMIN. Asigna una contraseña temporal y revoca las sesiones de la cuenta."
       }
     },
     "/management/catalog": {
@@ -789,7 +868,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requiere ADMIN o MANAGER."
       }
     },
     "/management/catalog/{id}": {
@@ -876,7 +956,7 @@
             }
           }
         },
-        "description": "ADMIN edita por UUID código, nombre, método, categoría, precio USD y disponibilidad. Cambiar el código conserva ID y relaciones; un código duplicado devuelve409."
+        "description": "Requiere ADMIN o MANAGER."
       }
     },
     "/projects": {
@@ -1237,7 +1317,7 @@
                           },
                           "unapproved_count": {
                             "type": "integer",
-                            "description": "Ensayos accesibles que necesitan aprobación de jefatura."
+                            "description": "Ensayos accesibles que necesitan la revisión de Comercial."
                           },
                           "target_date": {
                             "type": [
@@ -1715,7 +1795,7 @@
             }
           }
         },
-        "description": "DRAFT usa DraftEdit parcial; las solicitudes enviadas exigen RequestEdit completo. La API decide desde el estado almacenado y comprueba versión/autor; no hay bandera de relajación elegible por cliente. Al enviar y editar enviadas son obligatorios applicant_company, applicant_tax_id, applicant_contacts, applicant_email, applicant_phone, custody_reference, dispatch_date, sender_name, sender_phone."
+        "description": "DRAFT usa DraftEdit parcial; las solicitudes enviadas exigen RequestEdit completo. La API decide desde el estado almacenado y comprueba versión/autor; no hay bandera de relajación elegible por cliente. Al enviar y editar enviadas son obligatorios custody_reference, dispatch_date, sender_name, sender_phone."
       },
       "delete": {
         "operationId": "request_detail_delete",
@@ -1909,7 +1989,7 @@
             }
           }
         },
-        "description": "Las acciones legacy approve y reject devuelven 409. Usar /assays/review o cancel con motivo. submit exige declaración completa (incluidas muestras), admitiendo muestras sin ensayos. Un DRAFT no puede cancelarse. Cancelación por autor CLIENT o MANAGER: versión, transacción, conserva completados/rechazados e informes. close exige MANAGER, al menos un completado, muestras definidas, trabajo resuelto e informe. Canceladas/cerradas sin escrituras. Al enviar y editar enviadas son obligatorios applicant_company, applicant_tax_id, applicant_contacts, applicant_email, applicant_phone, custody_reference, dispatch_date, sender_name, sender_phone."
+        "description": "Las acciones legacy approve y reject devuelven 409. Usar /assays/review o cancel con motivo. submit exige declaración completa (incluidas muestras), admitiendo muestras sin ensayos. Un DRAFT no puede cancelarse. Cancelación por autor CLIENT o MANAGER: versión, transacción, conserva completados/rechazados e informes. close exige MANAGER, al menos un completado, muestras definidas, trabajo resuelto e informe. Canceladas/cerradas sin escrituras. Al enviar y editar enviadas son obligatorios custody_reference, dispatch_date, sender_name, sender_phone."
       }
     },
     "/requests/{rid}/receptions": {
@@ -2869,7 +2949,7 @@
             }
           }
         },
-        "description": "MANAGER: decisiones individuales, motivo obligatorio al rechazar; versión y transacción atómica. Primera aprobación habilita solicitud; todos rechazados sin aprobaciones previas produce OBSERVED."
+        "description": "Requiere QUOTER (Comercial)."
       }
     },
     "/requests/{rid}/assays/resubmit": {
@@ -3530,6 +3610,75 @@
         "description": "CLIENT: exporta la matriz de muestras y ensayos del formulario, guardada o no, en PDF (format=pdf) o Excel (format=xlsx). Los nombres y métodos de los ensayos se toman del catálogo."
       }
     },
+    "/requests/{rid}/matrix": {
+      "get": {
+        "operationId": "request_matrix_get",
+        "summary": "request matrix",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "Excel de la cadena con los datos guardados, en el formato de sample-matrix/xlsx. Autor CLIENT, ADMIN, MANAGER o QUOTER."
+      }
+    },
     "/requests/{rid}/print/{kind}": {
       "get": {
         "operationId": "print_document_get",
@@ -3711,7 +3860,7 @@
             "description": "Verifica la copia vigente."
           }
         ],
-        "description": "Descarga privada para autor CLIENT o ADMIN/MANAGER con acceso. En borrador solo el autor."
+        "description": "Descarga privada para autor CLIENT o ADMIN/MANAGER/QUOTER con acceso. En borrador solo el autor."
       },
       "put": {
         "operationId": "custody_put",
@@ -4012,6 +4161,13 @@
             }
           },
           {
+            "name": "approval_status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "created_from",
             "in": "query",
             "schema": {
@@ -4035,10 +4191,11 @@
             "schema": {
               "type": "string",
               "enum": [
+                "request",
                 "code",
                 "customer",
                 "creator",
-                "origin",
+                "status",
                 "issued",
                 "valid_until",
                 "total"
@@ -4082,7 +4239,7 @@
         "tags": [
           "Cotizaciones"
         ],
-        "description": "Una fila por cotización, con la última revisión que cumple los filtros. El filtro de generación usa el instante grabado, con días inclusivos de Lima. Cada fila devuelve issue_date y valid_until de la revisión guardada."
+        "description": "Una fila por cotización, con la última revisión que cumple los filtros. El filtro de generación usa el instante grabado, con días inclusivos de Lima. Cada fila devuelve issue_date y valid_until de la revisión guardada. Incluye las solicitudes abiertas sin cotización, con los datos de cotización en null. approval_status filtra por TO_REVIEW, TO_QUOTE, PENDING, APPROVED o REJECTED."
       }
     },
     "/quotes/filter-options": {
@@ -4930,6 +5087,411 @@
         "description": "Requiere QUOTER, incluso con ADMIN o MANAGER."
       }
     },
+    "/quotes/{qid}/revisions/{did}/approval": {
+      "put": {
+        "operationId": "record_quote_approval_put",
+        "summary": "record quote approval",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "qid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "did",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Quote-SHA256",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Huella del PDF vigente de la revisión."
+          }
+        ],
+        "tags": [
+          "Cotizaciones"
+        ],
+        "description": "Requiere QUOTER. Registra la aprobación del cliente con evidencia obligatoria. No admite cotizaciones directas.",
+        "requestBody": {
+          "required": true,
+          "description": "PDF de hasta 20 MiB o imagen fija de hasta 10 MiB.",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{rid}/quotes/{did}/download": {
+      "get": {
+        "operationId": "download_request_quote_get",
+        "summary": "download request quote",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "did",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "inline",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "description": "PDF de una revisión para el autor CLIENT o QUOTER. inline=true lo muestra en el navegador."
+      }
+    },
+    "/requests/{rid}/quotes/{did}/evidence": {
+      "get": {
+        "operationId": "download_quote_evidence_get",
+        "summary": "download quote evidence",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "did",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "Evidencia que registró Comercial. Autor CLIENT o QUOTER."
+      }
+    },
+    "/requests/{rid}/quotes/{did}/decision": {
+      "post": {
+        "operationId": "decide_quote_post",
+        "summary": "decide quote",
+        "responses": {
+          "200": {
+            "description": "Operación completada"
+          },
+          "400": {
+            "description": "Validación"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Permiso insuficiente, origen o CSRF"
+          },
+          "404": {
+            "description": "Recurso fuera del ámbito autorizado o inexistente"
+          },
+          "409": {
+            "description": "Conflicto de versión, duplicado o estado"
+          },
+          "413": {
+            "description": "Tamaño máximo excedido"
+          },
+          "415": {
+            "description": "Tipo de contenido incorrecto"
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos hasta el fin de la ventana",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles"
+          },
+          "503": {
+            "description": "Dependencia o configuración no disponible"
+          }
+        },
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "did",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteDecision"
+              }
+            }
+          }
+        },
+        "description": "Solo el autor CLIENT, sobre la última revisión pendiente. sha256 es el del PDF mostrado: 409 si cambió. Rechazar exige motivo."
+      }
+    },
     "/requests/{rid}/photos": {
       "get": {
         "operationId": "photos_get",
@@ -5393,6 +5955,10 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "must_change_password": {
+                "type": "boolean",
+                "description": "true con contraseña temporal: hasta usar POST /auth/password, las demás rutas responden 403."
               }
             }
           }
@@ -6150,6 +6716,22 @@
           "password"
         ],
         "title": "Login",
+        "type": "object"
+      },
+      "OwnPassword": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "maxLength": 128,
+            "minLength": 15,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "OwnPassword",
         "type": "object"
       },
       "Organization": {
@@ -8786,6 +9368,37 @@
         "title": "QuoteIssue",
         "type": "object"
       },
+      "QuoteDecision": {
+        "additionalProperties": false,
+        "description": "The client decides on the exact revision that was shown, identified by its sha256.",
+        "properties": {
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 3000,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha256",
+          "decision"
+        ],
+        "title": "QuoteDecision",
+        "type": "object"
+      },
       "EconomicSummary": {
         "type": "object",
         "properties": {
@@ -8930,7 +9543,7 @@
           },
           "can_edit_assays": {
             "type": "boolean",
-            "description": "Autor CLIENT de solicitud aprobada abierta; PUT /requests/{rid}/assays solo modifica selecciones no aprobadas."
+            "description": "Compatibilidad con la interfaz anterior. La actual edita todo desde PUT /requests/{rid}."
           },
           "undefined_samples": {
             "type": "integer"
@@ -8943,7 +9556,7 @@
           },
           "can_edit": {
             "type": "boolean",
-            "description": "Autor CLIENT antes de aprobación; declaración recibida protegida."
+            "description": "Autor CLIENT mientras la solicitud esté abierta. Ensayos aprobados, sus muestras y la declaración recibida quedan protegidos."
           },
           "is_internal": {
             "type": "boolean"
@@ -9217,6 +9830,45 @@
           },
           "custody_file": {
             "$ref": "#/components/schemas/CustodyFile"
+          },
+          "can_export": {
+            "type": "boolean"
+          },
+          "can_observe": {
+            "type": "boolean"
+          },
+          "quote": {
+            "type": "object",
+            "description": "Estado de la cotización. id, code y revisions, con importes, solo para el autor y QUOTER. Ausente en borradores y para TECH.",
+            "properties": {
+              "status": {
+                "enum": [
+                  "PENDING",
+                  "APPROVED",
+                  "REJECTED",
+                  null
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "waiting_assays": {
+                "type": "integer",
+                "description": "Ensayos aprobados que esperan una cotización aceptada."
+              },
+              "can_decide": {
+                "type": "boolean"
+              },
+              "revisions": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }

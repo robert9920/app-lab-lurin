@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applicantDefaults,
+  applicantValues,
   custodyValues,
   projectLabel,
   missingCustody,
@@ -32,6 +33,20 @@ describe("cadena de custodia de la solicitud", () => {
       }),
     ).toEqual([]);
     expect(custodyValues({ ...copy, id: "a" })).not.toHaveProperty("id");
+  });
+  it("toma el solicitante de la cuenta en borradores y conserva lo enviado", () => {
+    const user = { name: "Rosa", job_title: "Jefa", organization_id: "o" };
+    const saved = {
+      organization_id: "o",
+      status: "DRAFT",
+      applicant_contacts: "Luis",
+    };
+    expect(applicantValues(saved, user).applicant_contacts).toBe("Rosa");
+    const sent = applicantValues({ ...saved, status: "SUBMITTED" }, user);
+    expect(sent.applicant_contacts).toBe("Luis");
+    expect(sent.applicant_position).toBe("Jefa");
+    // Missing account data never blocks the client.
+    expect(missingCustody(sent)).not.toContain("Teléfono");
   });
   it("sugiere la procedencia sin sobrescribir una ubicación manual", () => {
     const origin = { district: "Lurín", province: "Lima", department: "Lima" };

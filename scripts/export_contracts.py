@@ -1,4 +1,4 @@
-"""Exporta contratos, diccionario y ERD desde el esquema 15 instalado (solo lectura)."""
+"""Exporta contratos, diccionario y ERD desde el esquema 16 instalado (solo lectura)."""
 
 import json
 import os
@@ -137,7 +137,7 @@ OVERRIDES = {
     (
         "requests",
         "code",
-    ): "Correlativo visible SOL-00000001 generado por request_number. Los saltos de secuencia son normales.",
+    ): "Correlativo visible SOL-26-00000001, consecutivo dentro de cada año de Lima. Los códigos anteriores a la versión 16 se conservan.",
     ("reports", "name"): "Nombre seguro generado por el servidor, Informe-N.pdf.",
 }
 
@@ -172,7 +172,7 @@ PURPOSE.update(
         "empresas": "Empresas de los solicitantes; como máximo una es interna.",
         "usuarios": "Identidad, contacto, empresa y roles de acceso; no existen asignaciones a proyectos.",
         "solicitudes": "Solicitud del autor; empresa conservada y código externo de proyecto sin FK entre bases.",
-        "migraciones_esquema": "Versiones instaladas, independientes del nombre de la base. El esquema actual es 10.",
+        "migraciones_esquema": "Versiones instaladas, independientes del nombre de la base. El esquema actual es 16.",
         "reglas_cotizacion": "Configuración comercial y último correlativo de las cotizaciones.",
         "cotizaciones": "Serie numerada, directa o vinculada a una solicitud, con revisiones correlativas.",
         "revisiones_cotizacion": "Emisiones con cálculo, condiciones y referencia al PDF privado. No se eliminan; solo la última revisión de cada cotización puede editarse, y su PDF se reemplaza.",
@@ -235,7 +235,7 @@ OVERRIDES[("solicitudes", "empresa_id")] = (
     "Empresa conservada al crear la solicitud, independiente de cambios posteriores en el usuario. FK empresas.id."
 )
 OVERRIDES[("migraciones_esquema", "version")] = (
-    "Versión instalada, PK. Instalación limpia: 11. Las migraciones conservan también las versiones previas."
+    "Versión instalada, PK. Instalación limpia: 16. Las migraciones conservan también las versiones previas."
 )
 OVERRIDES[("reglas_cotizacion", "id")] = (
     "Clave booleana verdadera que garantiza una sola fila de reglas."
@@ -312,16 +312,38 @@ OVERRIDES.update({
 })
 
 
+PURPOSE["numeracion_solicitudes"] = "Último número de solicitud usado en cada año. siguiente_codigo_solicitud lo incrementa."
+PURPOSE["decisiones_cotizacion"] = "Respuesta del cliente a una revisión vinculada a una solicitud. Una por revisión, inmutable."
+MEANINGS.update({
+    "cambiar_contrasena": "true mientras la contraseña sea la temporal que asignó el administrador. Solo permite elegir una propia.",
+    "revision_aprobada_id": "Revisión de cotización que el cliente aprobó con este ensayo. Habilita su inicio.",
+    "cotizacion_exenta": "true solo en ensayos aprobados antes de la versión 16, que se inician sin cotización.",
+})
+OVERRIDES.update({
+    ("numeracion_solicitudes", "anio"): "Año en America/Lima.",
+    ("numeracion_solicitudes", "ultimo"): "Último número asignado en ese año. El siguiente año empieza en 1.",
+    ("decisiones_cotizacion", "revision_id"): "Revisión decidida. Desde ese momento ya no se puede editar.",
+    ("decisiones_cotizacion", "decision"): "APPROVED o REJECTED.",
+    ("decisiones_cotizacion", "origen"): "CLIENT si decidió el autor de la solicitud. COMMERCIAL si Comercial registró su aprobación con evidencia.",
+    ("decisiones_cotizacion", "motivo"): "Motivo indicado por el cliente. Obligatorio al rechazar.",
+    ("decisiones_cotizacion", "autor_id"): "Cuenta autenticada que registró la decisión.",
+    ("decisiones_cotizacion", "clave_evidencia"): "Clave privada del archivo de evidencia. Obligatoria si el origen es COMMERCIAL. No se devuelve al navegador.",
+    ("decisiones_cotizacion", "formato_evidencia"): "Tipo validado de la evidencia (PDF, JPEG, PNG o WebP).",
+    ("decisiones_cotizacion", "sha256_evidencia"): "Huella para comprobar la evidencia al descargarla.",
+    ("decisiones_cotizacion", "creado_en"): "Instante de la decisión.",
+})
+
+
 def inspect_schema():
     with engine().connect() as db:
         if (
             rows(db, "SELECT max(version) version FROM migraciones_esquema")[0][
                 "version"
             ]
-            != 15
+            != 16
         ):
             raise RuntimeError(
-                "El exportador requiere esquema 15 instalado en una base ficticia."
+                "El exportador requiere esquema 16 instalado en una base ficticia."
             )
         columns = rows(
             db,
@@ -344,7 +366,7 @@ def inspect_schema():
         )
     if {c["table_name"] for c in columns} != set(PURPOSE):
         raise RuntimeError(
-            "El exportador requiere exclusivamente las 18 tablas del esquema 15"
+            "El exportador requiere exclusivamente las 20 tablas del esquema 16"
         )
     return columns, foreign, primary
 
@@ -352,7 +374,7 @@ def inspect_schema():
 def export_erd(columns, foreign, primary):
     lines = [
         "---",
-        "title: Laboratorio Lara Consulting · PostgreSQL v15",
+        "title: Laboratorio Lara Consulting · PostgreSQL v16",
         "config:",
         "  theme: neutral",
         "---",
@@ -451,6 +473,8 @@ def export_openapi():
 
     models = {
         "auth/login": v.Login,
+        "auth/password": v.OwnPassword,
+        "requests/{rid}/quotes/{did}/decision": v.QuoteDecision,
         "requests": v.DraftCreate,
         "requests/{rid}": v.DraftEdit,
         "requests/{rid}/actions": v.Action,
@@ -483,9 +507,9 @@ def export_openapi():
         "openapi": "3.1.0",
         "info": {
             "title": "Laboratorio Lara Consulting",
-            "version": "15.0.0",
+            "version": "16.0.0",
             "description": "Sesión opaca en cookie lab_session. Escrituras requieren Origin exacto y X-CSRF-Token de GET /session. "
-            "ADMIN administra; MANAGER dirige; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. "
+            "ADMIN administra; MANAGER dirige el laboratorio y cierra; QUOTER (Comercial) revisa ensayos, cotiza y cancela solicitudes; TECH solo consulta sus solicitudes, muestras y ensayos asignados; CLIENT accede solo a sus propias solicitudes. Borradores exclusivos de su autor. "
             "En Azure, la clave de Functions se agrega exclusivamente en el proxy. version identifica la revisión de la solicitud. "
             "Los lotes de /work son transaccionales. Cada informe se hace visible al confirmar la carga.",
         },
@@ -553,6 +577,7 @@ def export_openapi():
             "q",
             "customer",
             "contact",
+            "approval_status",
             "created_from",
             "created_to",
             "sort",
@@ -578,6 +603,10 @@ def export_openapi():
                     "job_title": {"type": ["string", "null"]},
                     "organization_id": {"type": ["string", "null"]},
                     "roles": {"type": "array", "items": {"type": "string"}},
+                    "must_change_password": {
+                        "type": "boolean",
+                        "description": "true con contraseña temporal: hasta usar POST /auth/password, las demás rutas responden 403.",
+                    },
                 },
             },
         },
@@ -998,7 +1027,7 @@ def export_openapi():
                                 },
                                 "unapproved_count": {
                                     "type": "integer",
-                                    "description": "Ensayos accesibles que necesitan aprobación de jefatura.",
+                                    "description": "Ensayos accesibles que necesitan la revisión de Comercial.",
                                 },
                             }
                         )
@@ -1072,14 +1101,14 @@ def export_openapi():
                                     },
                                     "can_edit_assays": {
                                         "type": "boolean",
-                                        "description": "Autor CLIENT de solicitud aprobada abierta; PUT /requests/{rid}/assays solo modifica selecciones no aprobadas.",
+                                        "description": "Compatibilidad con la interfaz anterior. La actual edita todo desde PUT /requests/{rid}.",
                                     },
                                     "undefined_samples": {"type": "integer"},
                                     "unapproved_count": {"type": "integer"},
                                     "can_delete_draft": {"type": "boolean"},
                                     "can_edit": {
                                         "type": "boolean",
-                                        "description": "Autor CLIENT antes de aprobación; declaración recibida protegida.",
+                                        "description": "Autor CLIENT mientras la solicitud esté abierta. Ensayos aprobados, sus muestras y la declaración recibida quedan protegidos.",
                                     },
                                     "is_internal": {"type": "boolean"},
                                     "district": {"type": ["string", "null"]},
@@ -1298,7 +1327,7 @@ def export_openapi():
         "type": "object", "required": ["deleted"], "properties": {"deleted": {"const": True}}
     }}}
     admin_data = spec["paths"]["/management/data"]["get"]
-    admin_data["description"] = "Requiere ADMIN. Última autenticación, consulta o acción completada por usuario."
+    admin_data["description"] = "ADMIN recibe todo. MANAGER sin ADMIN recibe solo catalog. Última autenticación, consulta o acción completada por usuario."
     admin_data["responses"]["200"]["content"] = {"application/json": {"schema": {
         "type": "object", "properties": {
             "users": {"type": "array", "items": {"type": "object", "properties": {
@@ -1313,7 +1342,9 @@ def export_openapi():
     quote_history["description"] = (
         "Una fila por cotización, con la última revisión que cumple los filtros. "
         "El filtro de generación usa el instante grabado, con días inclusivos de Lima. "
-        "Cada fila devuelve issue_date y valid_until de la revisión guardada."
+        "Cada fila devuelve issue_date y valid_until de la revisión guardada. "
+        "Incluye las solicitudes abiertas sin cotización, con los datos de cotización en null. "
+        "approval_status filtra por TO_REVIEW, TO_QUOTE, PENDING, APPROVED o REJECTED."
     )
     options = spec["paths"]["/quotes/filter-options"]["get"]
     options["description"] = "Nombres de Cliente y Atención de todas las revisiones emitidas. El id devuelto se usa en el filtro correspondiente."
@@ -1355,7 +1386,7 @@ def export_openapi():
     spec["paths"]["/projects"]["get"]["description"] = "scope=catalog solo CLIENT interno. origin sugiere distrito, provincia y departamento si existe una procedencia inequívoca de envíos propios para esa empresa y proyecto."
     chain = spec["paths"]["/requests/{rid}/custody"]
     formats = {**images, "application/pdf":{"schema":{"type":"string","format":"binary"}}}
-    chain["get"]["description"] = "Descarga privada para autor CLIENT o ADMIN/MANAGER con acceso. En borrador solo el autor."
+    chain["get"]["description"] = "Descarga privada para autor CLIENT o ADMIN/MANAGER/QUOTER con acceso. En borrador solo el autor."
     chain["get"]["parameters"].append({"in":"query","name":"id","schema":{"type":"string","format":"uuid"},"description":"Verifica la copia vigente."})
     chain["get"]["responses"]["200"]["content"] = formats
     for method in ("put","delete"):
@@ -1366,6 +1397,50 @@ def export_openapi():
         op["responses"]["200"]["content"]={"application/json":{"schema":{"type":"object","properties":{
             "version":{"type":"integer"},"custody_file":{"$ref":"#/components/schemas/CustodyFile"}}}}}
     chain["put"]["requestBody"]={"required":True,"description":"PDF de hasta 20 MiB o imagen fija de hasta 10 MiB y 32 MP.","content":formats}
+    pdf = {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}
+    paths = spec["paths"]
+    paths["/auth/password"]["post"]["description"] = (
+        "Sustituye la contraseña temporal: 15 a 128 caracteres con mayúscula, minúscula y número, distinta de la temporal. "
+        "Cierra las demás sesiones de la cuenta. 409 si la contraseña ya es propia."
+    )
+    paths["/management/users/{id}/password"]["post"]["description"] = (
+        "Requiere ADMIN. Asigna una contraseña temporal y revoca las sesiones de la cuenta."
+    )
+    for route in ("/management/catalog", "/management/catalog/{id}"):
+        for op in paths[route].values():
+            op["description"] = "Requiere ADMIN o MANAGER."
+    paths["/requests/{rid}/assays/review"]["post"]["description"] = "Requiere QUOTER (Comercial)."
+    matrix = paths["/requests/{rid}/matrix"]["get"]
+    matrix["description"] = "Excel de la cadena con los datos guardados, en el formato de sample-matrix/xlsx. Autor CLIENT, ADMIN, MANAGER o QUOTER."
+    matrix["responses"]["200"]["content"] = {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {"schema": {"type": "string", "format": "binary"}}
+    }
+    detail["application/json"]["schema"]["properties"]["can_export"] = {"type": "boolean"}
+    detail["application/json"]["schema"]["properties"]["can_observe"] = {"type": "boolean"}
+    detail["application/json"]["schema"]["properties"]["quote"] = {
+        "type": "object",
+        "description": "Estado de la cotización. id, code y revisions, con importes, solo para el autor y QUOTER. Ausente en borradores y para TECH.",
+        "properties": {
+            "status": {"enum": ["PENDING", "APPROVED", "REJECTED", None]},
+            "revision": {"type": ["integer", "null"]},
+            "waiting_assays": {"type": "integer", "description": "Ensayos aprobados que esperan una cotización aceptada."},
+            "can_decide": {"type": "boolean"},
+            "revisions": {"type": "array", "items": {"type": "object"}},
+        },
+    }
+    base = "/requests/{rid}/quotes/{did}"
+    paths[base + "/download"]["get"]["description"] = "PDF de una revisión para el autor CLIENT o QUOTER. inline=true lo muestra en el navegador."
+    paths[base + "/download"]["get"]["parameters"].append({"in": "query", "name": "inline", "schema": {"type": "boolean"}})
+    paths[base + "/download"]["get"]["responses"]["200"]["content"] = pdf
+    paths[base + "/evidence"]["get"]["description"] = "Evidencia que registró Comercial. Autor CLIENT o QUOTER."
+    paths[base + "/evidence"]["get"]["responses"]["200"]["content"] = formats
+    paths[base + "/decision"]["post"]["description"] = (
+        "Solo el autor CLIENT, sobre la última revisión pendiente. sha256 es el del PDF mostrado: 409 si cambió. Rechazar exige motivo."
+    )
+    approval = paths["/quotes/{qid}/revisions/{did}/approval"]["put"]
+    approval["description"] = "Requiere QUOTER. Registra la aprobación del cliente con evidencia obligatoria. No admite cotizaciones directas."
+    approval["parameters"].append({"in": "header", "name": "X-Quote-SHA256", "required": True, "schema": {"type": "string"}, "description": "Huella del PDF vigente de la revisión."})
+    approval["requestBody"] = {"required": True, "description": "PDF de hasta 20 MiB o imagen fija de hasta 10 MiB.", "content": formats}
     (ROOT / "docs/openapi.json").write_text(
         json.dumps(spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )

@@ -1,6 +1,7 @@
 export function safeReturn(value) {
-  return /^\/(requests|reception|work|reports)(\?[^#]*)?$/.test(value || "") ||
-    value === "/"
+  return /^\/(requests|reception|work|reports|quotes)(\?[^#]*)?$/.test(
+    value || "",
+  ) || value === "/"
     ? value
     : "/requests";
 }

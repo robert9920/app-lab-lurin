@@ -52,19 +52,23 @@ api.interceptors.response.use(
 export const messageOf = (e) =>
   e.response?.data?.error ||
   "No fue posible conectar con el laboratorio. Inténtalo nuevamente.";
-export async function fetchPdf(path, name, preview = false) {
+// Without a type the file keeps the format sent by the server, which also gives its extension.
+export async function fetchPdf(
+  path,
+  name,
+  preview = false,
+  type = "application/pdf",
+) {
   const popup = preview ? window.open("about:blank", "_blank") : null;
   if (popup) popup.opener = null;
   try {
     const { data } = await api.get(path, { responseType: "blob" });
-    const url = URL.createObjectURL(
-      new Blob([data], { type: "application/pdf" }),
-    );
+    const url = URL.createObjectURL(type ? new Blob([data], { type }) : data);
     if (popup) popup.location.href = url;
     else {
       const a = document.createElement("a");
       a.href = url;
-      a.download = name;
+      a.download = type ? name : name + "." + data.type.split("/")[1];
       a.click();
     }
     setTimeout(() => URL.revokeObjectURL(url), 60000);

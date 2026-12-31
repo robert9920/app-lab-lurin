@@ -72,7 +72,7 @@ def test_reception_counts_respect_each_technician_and_filters(db, users):
     rid, request = received_request(db, users, ["NOT_RECEIVED", "OBSERVED", "DAMAGED", "INSUFFICIENT", "OK"])
     w.review_assays(
         db,
-        users["jefe"],
+        users["comercial"],
         rid,
         AssaysReview(
             version=request["version"],

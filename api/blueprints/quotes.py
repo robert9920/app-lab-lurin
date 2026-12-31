@@ -4,14 +4,17 @@ import azure.functions as func
 
 from blueprints.documents import pdf_response
 from blueprints.laboratory import page_result
+from blueprints.photos import read_image
 from database import one, rows
 from errors import AppError
 from http_helpers import body, endpoint, uid
 from quote_validation import QuoteInput, QuoteIssue, QuoteRules
-from security import rate_limit, require_role, session
+from security import client_request, rate_limit, request_access, require_role, session
+from services import documents, storage, workflow
 from services import quotes as service
-from services import storage
 from services.filters import date_filters, sort_order
+from services.statuses import csv_values
+from validation import QuoteDecision
 
 bp = func.Blueprint()
 
@@ -23,15 +26,19 @@ def quoter(db, req):
 
 
 QUOTE_NAMES = {key: f"btrim(v.datos->'calculation'->'header'->>'{key}')" for key in ("customer", "contact")}
+# The same two people before a quote exists, taken from the request.
+REQUEST_NAMES = {"customer": "btrim(o.nombre)", "contact": "btrim(u.nombre)"}
+APPROVAL_STATUSES = ("TO_REVIEW", "TO_QUOTE", "PENDING", "APPROVED", "REJECTED")
 
 QUOTE_SORTS = {
-    "code": "q.codigo",
-    "customer": "lower(" + QUOTE_NAMES["customer"] + ")",
-    "creator": "lower(u.nombre)",
-    "origin": "r.codigo",
-    "issued": "v.datos->'calculation'->'header'->>'issue_date'",
-    "valid_until": "v.datos->'calculation'->>'valid_until'",
-    "total": "(v.datos->'calculation'->>'total')::numeric",
+    "request": "x.request_code",
+    "code": "x.codigo",
+    "customer": "lower(x.customer)",
+    "creator": "lower(x.creator_name)",
+    "status": "array_position(ARRAY['TO_REVIEW','TO_QUOTE','PENDING','REJECTED','APPROVED'],x.approval_status)",
+    "issued": "x.issue_date",
+    "valid_until": "x.valid_until",
+    "total": "x.total",
 }
 
 
@@ -43,37 +50,36 @@ def quote_name_id(name):
 @endpoint
 def quote_history(db, req):
     quoter(db, req)
-    filters = [
-        "(q.codigo ILIKE :q OR r.codigo ILIKE :q OR "
-        + QUOTE_NAMES["customer"]
-        + " ILIKE :q OR "
-        + QUOTE_NAMES["contact"]
-        + " ILIKE :q)"
-    ]
     params = {"q": "%" + req.params.get("q", "").strip()[:150] + "%"}
-    for key, field in QUOTE_NAMES.items():
-        if req.params.get(key):
-            params[key] = req.params[key]
-            filters.append(quote_name_id(field) + "=:" + key)
-    date_filters(req, "v.creado_en", filters, params)
+    branches = []
+    for names, codes in ((QUOTE_NAMES, ("q.codigo", "r.codigo")), (REQUEST_NAMES, ("r.codigo",))):
+        filters = ["(" + " OR ".join(f"{field} ILIKE :q" for field in (*codes, *names.values())) + ")"]
+        for key, field in names.items():
+            if req.params.get(key):
+                params[key] = req.params[key]
+                filters.append(quote_name_id(field) + "=:" + key)
+        branches.append(filters)
+    dates = []
+    date_filters(req, "v.creado_en", dates, params)
+    if dates:
+        # Generation dates only exist for emitted quotes.
+        branches[0] += dates
+        branches[1].append("false")
+    where = "true"
+    if statuses := csv_values(req, "approval_status", set(APPROVAL_STATUSES)):
+        params["statuses"] = statuses
+        where = (
+            "(x.approval_status=ANY(:statuses) OR ('TO_REVIEW'=ANY(:statuses) AND x.review_count>0)"
+            " OR ('TO_QUOTE'=ANY(:statuses) AND x.unquoted_count>0))"
+        )
     return page_result(
         db,
         req,
-        """SELECT q.id,q.codigo,q.solicitud_id,r.codigo request_code,v.id document_id,v.revision,
-        v.creado_en,v.datos->'calculation'->'header'->>'customer' customer,
-        v.datos->'calculation'->'header'->>'contact' contact,
-        v.datos->'calculation'->'header'->>'issue_date' issue_date,
-        v.datos->'calculation'->>'valid_until' valid_until,
-        v.datos->'calculation'->>'total' total,v.datos->>'issuer_name' issuer_name,
-        u.nombre creator_name""",
-        """FROM cotizaciones q JOIN usuarios u ON u.id=q.creado_por
-        LEFT JOIN solicitudes r ON r.id=q.solicitud_id
-        JOIN LATERAL (SELECT v.* FROM revisiones_cotizacion v WHERE v.cotizacion_id=q.id AND """
-        + " AND ".join(filters)
-        + " ORDER BY v.revision DESC LIMIT 1) v ON true",
-        "true",
+        "SELECT x.*",
+        service.history_source(*branches),
+        where,
         params,
-        sort_order(req, QUOTE_SORTS, "v.creado_en DESC,q.id"),
+        sort_order(req, QUOTE_SORTS, "x.creado_en DESC,x.id,x.solicitud_id"),
     )
 
 
@@ -84,15 +90,17 @@ def quote_filter_options(db, req):
     field = QUOTE_NAMES.get(req.params.get("kind"))
     if field is None:
         raise AppError(400, "Selecciona Cliente o Persona de contacto.")
-    key = quote_name_id(field)
     return page_result(
         db,
         req,
         "SELECT id,name",
         f"""FROM (
-          SELECT {key} id,min({field}) name FROM revisiones_cotizacion v
-          WHERE {field} <> '' AND {field} ILIKE :q
-          GROUP BY {key}
+          SELECT {quote_name_id("value")} id,min(value) name FROM (
+            SELECT {field} FROM revisiones_cotizacion v
+            UNION SELECT {REQUEST_NAMES[req.params["kind"]]} FROM solicitudes r
+            JOIN empresas o ON o.id=r.empresa_id JOIN usuarios u ON u.id=r.creado_por
+            WHERE {service.OPEN_REQUEST}
+          ) names(value) WHERE value <> '' AND value ILIKE :q GROUP BY 1
         ) options""",
         "(:selected='' OR id=:selected)",
         {"q": "%" + req.params.get("q", "").strip()[:200] + "%", "selected": req.params.get("selected", "")},
@@ -193,7 +201,95 @@ def download_quote(db, req):
     )
     if not document:
         raise AppError(404, "Revisión no encontrada.")
-    content = storage.get(document["storage_key"])
-    if hashlib.sha256(content).hexdigest() != document["sha256"]:
-        raise AppError(503, "El archivo no está disponible en este momento.")
+    content = stored_file(document["storage_key"], document["sha256"])
     return pdf_response(content, f"{document['code']}-R{document['revision']}.pdf")
+
+
+@bp.route(route="quotes/{qid:guid}/revisions/{did:guid}/approval", methods=["PUT"])
+@endpoint
+def record_quote_approval(db, req):
+    """Comercial registers the client's acceptance; the evidence file is mandatory."""
+    user = quoter(db, req)
+    rate_limit(f"pdf-upload:{user['id']}", maximum=10, minutes=15)
+    series = service.quote_series(db, qid=uid(req.route_params["qid"]))
+    if not series:
+        raise AppError(404, "Cotización no encontrada.")
+    if not series["request_id"]:
+        raise AppError(400, "Las cotizaciones directas no requieren aprobación en la aplicación.")
+    mime = req.headers.get("content-type", "").split(";")[0].lower()
+    if mime == "application/pdf":
+        content = req.get_body()
+        documents.validate_pdf(content)
+    elif mime in ("image/jpeg", "image/png", "image/webp"):
+        content, mime = read_image(req)
+    else:
+        raise AppError(415, "Adjunta la evidencia en PDF, JPEG, PNG o WebP.")
+    service.record_decision(
+        db,
+        user,
+        series["request_id"],
+        uid(req.route_params["did"]),
+        req.headers.get("x-quote-sha256", ""),
+        "APPROVED",
+        evidence=(content, mime),
+    )
+    return service.detail(db, series["id"])
+
+
+def stored_file(key, sha256):
+    content = storage.get(key)
+    if hashlib.sha256(content).hexdigest() != sha256:
+        raise AppError(503, "El archivo no está disponible en este momento.")
+    return content
+
+
+def client_quote(db, req):
+    """A quote document reached from its request: only the author and Comercial."""
+    user, rid = session(db, req), uid(req.route_params["rid"])
+    request = request_access(db, user, rid)
+    if not client_request(user, request) and "QUOTER" not in user["roles"]:
+        raise AppError(404, "Cotización no encontrada.")
+    return user, request, service.request_document(db, rid, uid(req.route_params["did"]))
+
+
+@bp.route(route="requests/{rid}/quotes/{did}/download", methods=["GET"])
+@endpoint
+def download_request_quote(db, req):
+    user, _, document = client_quote(db, req)
+    rate_limit(f"pdf-read:{user['id']}", maximum=30, minutes=1)
+    content = stored_file(document["storage_key"], document["sha256"])
+    return pdf_response(
+        content, f"{document['code']}-R{document['revision']}.pdf", req.params.get("inline") == "true"
+    )
+
+
+@bp.route(route="requests/{rid}/quotes/{did}/evidence", methods=["GET"])
+@endpoint
+def download_quote_evidence(db, req):
+    user, _, document = client_quote(db, req)
+    if not document["clave_evidencia"]:
+        raise AppError(404, "Esta cotización no tiene evidencia adjunta.")
+    rate_limit(f"pdf-read:{user['id']}", maximum=30, minutes=1)
+    mime = document["formato_evidencia"]
+    name = f"aprobacion-{document['code']}-R{document['revision']}.{mime.split('/')[1]}"
+    return func.HttpResponse(
+        stored_file(document["clave_evidencia"], document["sha256_evidencia"]),
+        mimetype=mime,
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+        },
+    )
+
+
+@bp.route(route="requests/{rid}/quotes/{did}/decision", methods=["POST"])
+@endpoint
+def decide_quote(db, req):
+    user, request, document = client_quote(db, req)
+    if not client_request(user, request):
+        raise AppError(403, "Solo el autor de la solicitud puede aprobar o rechazar su cotización aquí.")
+    data = body(req, QuoteDecision)
+    service.record_decision(db, user, request["id"], document["id"], data.sha256, data.decision, data.reason)
+    return workflow.detail(db, user, request["id"])

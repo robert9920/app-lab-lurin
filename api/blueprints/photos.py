@@ -11,6 +11,7 @@ from errors import AppError
 from http_helpers import endpoint, uid
 from security import client_request, request_access, require_role, session, technical_only
 from services import storage
+from services.workflow import EDITABLE_STAGES
 
 bp = func.Blueprint()
 MIME = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
@@ -96,12 +97,7 @@ def photos(db, req):
         if not event:
             raise AppError(404, "Recepción no encontrada.")
         scope = {uid(x["sample_id"]) for x in event["detail"]["samples"]}
-    elif not client_request(user, request) or request["status"] not in (
-        "DRAFT",
-        "WAITING_ASSAYS",
-        "SUBMITTED",
-        "OBSERVED",
-    ):
+    elif not client_request(user, request) or request["status"] not in EDITABLE_STAGES:
         raise AppError(403, "Solo el autor puede adjuntar fotos al editar la declaración.")
     if sid and sid not in scope or allowed is not None and not ({sid} if sid else scope) <= allowed:
         raise AppError(404, "Muestra no disponible.")
@@ -170,7 +166,7 @@ def photo(db, req):
             row["operacion"]
             or not client_request(user, request)
             or request["request_status"] != "CREATED"
-            or request["status"] not in ("DRAFT", "WAITING_ASSAYS", "SUBMITTED", "OBSERVED")
+            or request["status"] not in EDITABLE_STAGES
         ):
             raise AppError(403, "No se puede retirar esta foto.")
         execute(db, "DELETE FROM fotos WHERE id=:id", id=fid)

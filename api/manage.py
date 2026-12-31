@@ -44,6 +44,8 @@ def main():
             "lab_lc_v9_unit_test",
             "lab_lc_v9_migration_test",
             "lab_lc_v9_clean_test",
+            "lab_lc_v16_unit_test",
+            "lab_lc_v16_migration_test",
             "lab_lc_v15_unit_test",
             "lab_lc_v15_migration_test",
             "lab_lc_v14_unit_test",
@@ -76,9 +78,9 @@ def main():
                 conn.execute((sql_dir / "01_schema.sql").read_text(encoding="utf-8"))
             else:
                 version = conn.execute("SELECT max(version) FROM migraciones_esquema").fetchone()[0]
-                if version != 15:
+                if version != 16:
                     raise SystemExit(
-                        "Se requiere esquema 15. En versión 14 ejecuta SQL13. En versión 13 ejecuta SQL12. En versión 12 ejecuta SQL11. En versión 11 ejecuta SQL10. En versión 10 ejecuta SQL09. En versión 9 ejecuta SQL08. En versión 8 ejecuta SQL07 (conserva datos). En versión 7 ejecuta explícitamente SQL06: elimina datos operativos. "
+                        "Se requiere esquema 16. En versión 15 ejecuta SQL14. En versión 14 ejecuta SQL13. En versión 13 ejecuta SQL12. En versión 12 ejecuta SQL11. En versión 11 ejecuta SQL10. En versión 10 ejecuta SQL09. En versión 9 ejecuta SQL08. En versión 8 ejecuta SQL07 (conserva datos). En versión 7 ejecuta explícitamente SQL06: elimina datos operativos. "
                         "En versiones 3–6 aplica primero las secciones correspondientes de SQL05 hasta 7. "
                         "Respalda y detén los servidores. migrate NO ejecuta el reinicio."
                     )
@@ -90,7 +92,7 @@ def main():
         print(
             "Datos ficticios preparados; inicializa las contraseñas con password."
             if args.command == "demo"
-            else "Esquema 15 y catálogo preparados."
+            else "Esquema 16 y catálogo preparados."
         )
         return
     from pydantic import EmailStr, TypeAdapter
@@ -125,7 +127,7 @@ def main():
                 raise SystemExit("Usuario no encontrado.")
             execute(
                 db,
-                "UPDATE usuarios SET hash_contrasena=:hash WHERE id=:id",
+                "UPDATE usuarios SET hash_contrasena=:hash,cambiar_contrasena=false WHERE id=:id",
                 hash=hasher.hash(password),
                 id=user["id"],
             )

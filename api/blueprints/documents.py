@@ -22,7 +22,7 @@ from services import documents as d
 from services import post_commit, sample_export, storage
 from services.common import audit, touch
 from services.filters import request_filters, sort_order
-from services.workflow import detail, require_approved
+from services.workflow import EDITABLE_STAGES, detail, require_approved
 from validation import SampleMatrixExport
 
 bp = func.Blueprint()
@@ -40,6 +40,19 @@ def pdf_response(content, name, inline=False):
         mimetype="application/pdf",
         headers={
             "Content-Disposition": f'{"inline" if inline else "attachment"}; filename="{name}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+        },
+    )
+
+
+def xlsx_response(content, name):
+    return func.HttpResponse(
+        content,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "sandbox",
@@ -151,16 +164,30 @@ def export_sample_matrix(db, req):
     assays = [found[i] for i in ids]
     if kind == "pdf":
         return pdf_response(sample_export.render_pdf(data, assays), "muestras.pdf")
-    return func.HttpResponse(
-        sample_export.render_xlsx(data, assays),
-        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={
-            "Content-Disposition": 'attachment; filename="muestras.xlsx"',
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "sandbox",
-        },
+    return xlsx_response(sample_export.render_xlsx(data, assays), "muestras.xlsx")
+
+
+@bp.route(route="requests/{rid}/matrix", methods=["GET"])
+@endpoint
+def request_matrix(db, req):
+    """The client's chain spreadsheet built from the saved request, for whoever reviews it."""
+    user = session(db, req)
+    request = detail(db, user, uid(req.route_params["rid"]))
+    if not request["can_export"]:
+        raise AppError(403, "No tienes permiso para esta operación.")
+    rate_limit(f"pdf-read:{user['id']}", maximum=30, minutes=1)
+    assays = {
+        a["id"]: a
+        for a in rows(
+            db,
+            "SELECT id,codigo,nombre,metodo FROM catalogo_ensayos WHERE id=ANY(:ids)",
+            ids=request["assay_columns"],
+        )
+    }
+    content = sample_export.render_xlsx(
+        sample_export.stored_matrix(request), [assays[i] for i in request["assay_columns"]]
     )
+    return xlsx_response(content, f"muestras-{request['code']}.xlsx")
 
 
 @bp.route(route="requests/{rid}/print/{kind}", methods=["GET"])
@@ -216,7 +243,7 @@ def custody(db, req):
     if req.method == "GET":
         if not (owner or global_reader(user)):
             raise AppError(404, "Cadena de custodia no disponible.")
-    elif not owner or request["status"] not in ("DRAFT", "WAITING_ASSAYS", "SUBMITTED", "OBSERVED"):
+    elif not owner or request["status"] not in EDITABLE_STAGES:
         raise AppError(403, "Solo el autor puede modificar la cadena durante la edición.")
 
     current = one(db, "SELECT id,formato FROM cadenas_custodia WHERE solicitud_id=:rid", rid=rid)

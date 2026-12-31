@@ -1,5 +1,5 @@
 ---
-title: Laboratorio Lara Consulting · PostgreSQL v15
+title: Laboratorio Lara Consulting · PostgreSQL v16
 config:
   theme: neutral
 ---
@@ -22,6 +22,7 @@ erDiagram
         boolean activo
         timestamptz creado_en
         text cargo
+        boolean cambiar_contrasena
     }
     catalogo_ensayos {
         uuid id PK
@@ -109,6 +110,8 @@ erDiagram
         timestamptz iniciado_en
         timestamptz completado_en
         text observaciones
+        uuid revision_aprobada_id FK
+        boolean cotizacion_exenta
     }
     informes {
         uuid id PK
@@ -218,6 +221,21 @@ erDiagram
         uuid autor_id FK
         timestamptz creado_en
     }
+    numeracion_solicitudes {
+        integer anio PK
+        bigint ultimo
+    }
+    decisiones_cotizacion {
+        uuid revision_id PK,FK
+        text decision
+        text origen
+        text motivo
+        uuid autor_id FK
+        text clave_evidencia
+        text formato_evidencia
+        text sha256_evidencia
+        timestamptz creado_en
+    }
     usuarios |o--o{ actividad : "autor_id"
     solicitudes |o--o{ actividad : "solicitud_id"
     usuarios ||--o{ borradores_eliminados : "autor_id"
@@ -226,8 +244,11 @@ erDiagram
     usuarios ||--o| conexiones_usuarios : "usuario_id"
     usuarios ||--o{ cotizaciones : "creado_por"
     solicitudes |o--o{ cotizaciones : "solicitud_id"
+    usuarios ||--o{ decisiones_cotizacion : "autor_id"
+    revisiones_cotizacion ||--o| decisiones_cotizacion : "revision_id"
     catalogo_ensayos ||--o{ ensayos_muestra : "ensayo_id"
     muestras ||--o{ ensayos_muestra : "muestra_id"
+    revisiones_cotizacion |o--o{ ensayos_muestra : "revision_aprobada_id"
     usuarios |o--o{ ensayos_muestra : "tecnico_id"
     usuarios ||--o{ fotos : "autor_id"
     muestras |o--o{ fotos : "muestra_id"

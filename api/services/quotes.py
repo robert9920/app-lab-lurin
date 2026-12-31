@@ -10,20 +10,23 @@ from pydantic import TypeAdapter, ValidationError
 from database import execute, one, rows
 from errors import AppError
 from quote_validation import QuoteBank, QuoteInput, QuoteRules
+from security import client_request, technical_only
 from services import projects, storage
-from services.common import audit
+from services.common import audit, touch
 from services.post_commit import after_commit
 from services.quote_pdf import render
 
 ELIGIBLE = """r.estado_general='CREATED' AND r.estado_solicitud<>'DRAFT'
 AND EXISTS(SELECT 1 FROM muestras s JOIN ensayos_muestra a ON a.muestra_id=s.id
  WHERE s.solicitud_id=r.id AND a.estado_revision='APPROVED' AND a.estado_ensayo<>'CANCELLED')"""
-TASKS = """SELECT a.id,s.id sample_id,s.codigo_cliente sample_code,s.calicata_sondaje sample_borehole,c.id catalog_id,c.codigo,c.nombre,
+TASKS = """SELECT a.id,a.revision_aprobada_id,s.id sample_id,s.codigo_cliente sample_code,s.calicata_sondaje sample_borehole,c.id catalog_id,c.codigo,c.nombre,
  c.metodo,c.precio,c.precio_piso,c.dias_maximos,c.masa_referencia_kg,c.codigo_servicio
  FROM muestras s JOIN ensayos_muestra a ON a.muestra_id=s.id
  JOIN catalogo_ensayos c ON c.id=a.ensayo_id
  WHERE s.solicitud_id=:rid AND a.estado_revision='APPROVED' AND a.estado_ensayo<>'CANCELLED'
  ORDER BY c.codigo,s.codigo_cliente,a.id"""
+# Assays charged by a revision (alias v), read from its own snapshot.
+QUOTED = "jsonb_path_query_array(v.datos,'$.input.lines[*].task_ids[*]')"
 RULE_FIELDS = tuple(k for k in QuoteRules.model_fields if k != "version")
 COMMERCIAL_RULES = tuple(k for k in RULE_FIELDS if k != "ultimo_correlativo")
 BANKS = TypeAdapter(list[QuoteBank])
@@ -153,7 +156,12 @@ def initial(db, user, rid=None):
                 "tasks": [],
             },
         )
-        group["tasks"].append({k: task[k] for k in ("id", "sample_id", "sample_code", "sample_borehole")})
+        group["tasks"].append(
+            {
+                **{k: task[k] for k in ("id", "sample_id", "sample_code", "sample_borehole")},
+                "client_approved": task["approved_revision_id"] is not None,
+            }
+        )
     header.update(
         customer=request["customer"],
         tax_id=request["ruc"] or "",
@@ -235,6 +243,12 @@ def calculate(db, data, rules=None, locking=False):
         )
     by_id = {t["id"]: t for t in approved}
     catalog = catalog_data(db, {p.catalog_id for p in data.lines if p.source == "CATALOG"}, locking)
+    accepted = {t["id"] for t in approved if t["approved_revision_id"]}
+    if not accepted <= {tid for line in data.lines for tid in line.task_ids}:
+        raise AppError(
+            400,
+            "Mantén en la cotización los ensayos que el cliente ya aprobó. Solo salen si jefatura los cancela.",
+        )
     lines, used_tasks, selected_samples, approved_catalog_ids, extra_catalog_ids = (
         [],
         set(),
@@ -514,6 +528,11 @@ def replace(db, user, qid, did, data):
     if current["sha256"] != data.replace_sha256:
         raise AppError(409, "La revisión cambió mientras la editabas. Vuelve a cargarla desde el historial.")
     inp, view, series, payment_accounts = prepare_emission(db, data, rules)
+    # Decisions lock the request, already held here, so none can appear while the PDF is replaced.
+    if one(db, "SELECT 1 FROM decisiones_cotizacion WHERE revision_id=:did", did=did):
+        raise AppError(
+            409, "La revisión ya tiene una decisión del cliente. Crea una nueva revisión desde el historial."
+        )
     view["quote_code"] = series["code"]
     pdf, applied_rules = render_pdf(view, rules, payment_accounts)
     storage_key = f"cotizaciones/{qid}/{uuid4()}.pdf"
@@ -545,38 +564,269 @@ def replace(db, user, qid, did, data):
     return {"id": did, "quote_id": qid, "code": series["code"], "revision": current["revision"]}
 
 
+REVISIONS = """SELECT v.id,v.revision,v.creado_en,v.sha256,v.datos->'calculation'->>'total' total,
+    v.datos->'calculation'->'header'->>'customer' customer,
+    v.datos->'calculation'->'header'->>'issue_date' issue_date,
+    v.datos->'calculation'->>'valid_until' valid_until,
+    v.datos->>'issuer_name' issuer_name,
+    v.datos->>'edited_by_name' edited_by_name,v.datos->>'edited_at' edited_at,
+    jsonb_array_length(jsonb_path_query_array(v.datos,'$.input.lines[*].task_ids[*]')) assay_count,
+    d.decision,d.origen decision_origin,d.motivo decision_reason,d.creado_en decided_at,
+    u.nombre decided_by,d.clave_evidencia IS NOT NULL has_evidence
+    FROM revisiones_cotizacion v LEFT JOIN decisiones_cotizacion d ON d.revision_id=v.id
+    LEFT JOIN usuarios u ON u.id=d.autor_id WHERE v.cotizacion_id=:id ORDER BY v.revision DESC"""
+
+
+def revisions(db, series):
+    """Every revision with the state the client sees; only the latest one can await a decision."""
+    items = rows(db, REVISIONS, id=series["id"])
+    for index, item in enumerate(items):
+        item["approval_status"] = (
+            "DIRECT"
+            if series["request_id"] is None
+            else item["decision"] or ("PENDING" if index == 0 else "SUPERSEDED")
+        )
+    return items
+
+
 def detail(db, qid):
     series = quote_series(db, qid=qid)
     if not series:
         raise AppError(404, "Cotización no encontrada.")
-    versions = rows(
-        db,
-        """SELECT v.id,v.revision,v.creado_en,v.datos->'calculation'->>'total' total,
-        v.datos->>'issuer_name' issuer_name,v.sha256,
-        v.datos->>'edited_by_name' edited_by_name,v.datos->>'edited_at' edited_at,
-        v.datos->'calculation'->'header'->>'customer' customer,
-        v.datos->'calculation'->'header'->>'issue_date' issue_date
-        FROM revisiones_cotizacion v WHERE v.cotizacion_id=:id ORDER BY v.revision DESC""",
-        id=qid,
-    )
+    versions = revisions(db, series)
     latest = one(
         db,
         """SELECT datos FROM revisiones_cotizacion WHERE cotizacion_id=:id
         ORDER BY revision DESC LIMIT 1""",
         id=qid,
     )
-    can_revise = (
-        series["request_id"] is None
-        or one(
+    request = (
+        one(
             db,
-            "SELECT 1 FROM solicitudes r WHERE r.id=:id AND " + ELIGIBLE,
+            "SELECT r.codigo,r.estado_general,(" + ELIGIBLE + ") eligible FROM solicitudes r WHERE r.id=:id",
             id=series["request_id"],
         )
-        is not None
+        if series["request_id"]
+        else None
     )
+    can_revise = request is None or request["eligible"]
+    decided = bool(versions and versions[0]["decision"])
     return {
         **series,
+        "request_code": request["code"] if request else None,
         "revisions": versions,
         "latest": latest["datos"] if latest else None,
         "can_revise": can_revise,
+        "can_edit": can_revise and not decided,
+        "can_record_approval": request is not None
+        and request["request_status"] == "CREATED"
+        and bool(versions)
+        and not decided,
     }
+
+
+CLIENT_FIELDS = (
+    "id",
+    "revision",
+    "created_at",
+    "sha256",
+    "total",
+    "issue_date",
+    "valid_until",
+    "assay_count",
+    "approval_status",
+    "decision_origin",
+    "decision_reason",
+    "decided_at",
+    "decided_by",
+    "has_evidence",
+)
+
+
+def attach_to_request(db, user, request):
+    """Quote section of a request: documents for its author and Comercial, only the state for the lab."""
+    if request["status"] == "DRAFT":
+        return
+    owner = client_request(user, request)
+    if technical_only(user) and not owner:
+        return
+    series = quote_series(db, rid=request["id"])
+    versions = revisions(db, series) if series else []
+    commercial = "QUOTER" in user["roles"]
+    open_request = request["request_status"] == "CREATED"
+    latest = versions[0] if versions else None
+    request["quote"] = {
+        "status": latest["approval_status"] if latest else None,
+        "revision": latest["revision"] if latest else None,
+        "decided_at": latest["decided_at"] if latest else None,
+        # Approved assays that still wait for a quote accepted by the client.
+        "waiting_assays": sum(
+            t["approved"]
+            and t["state"] == "PENDING"
+            and not t["approved_revision_id"]
+            and not t["quote_exempt"]
+            for t in request["tasks"]
+        ),
+        "can_decide": bool(owner and open_request and latest and latest["approval_status"] == "PENDING"),
+    }
+    if (owner or commercial) and series:
+        request["quote"].update(
+            id=series["id"],
+            code=series["code"],
+            revisions=[{key: item[key] for key in CLIENT_FIELDS} for item in versions],
+        )
+
+
+def awaiting_decision(db, user, ids):
+    """Requests whose latest quote waits for the client, among those already visible to the user."""
+    if not ids or technical_only(user) and "CLIENT" not in user["roles"]:
+        return set()
+    return {
+        row["request_id"]
+        for row in rows(
+            db,
+            """SELECT q.solicitud_id FROM cotizaciones q JOIN solicitudes r ON r.id=q.solicitud_id
+            JOIN LATERAL (SELECT id FROM revisiones_cotizacion WHERE cotizacion_id=q.id
+             ORDER BY revision DESC LIMIT 1) v ON true
+            LEFT JOIN decisiones_cotizacion d ON d.revision_id=v.id
+            WHERE q.solicitud_id=ANY(:ids) AND d.revision_id IS NULL AND (:all_quotes OR r.creado_por=:u)""",
+            ids=ids,
+            u=user["id"],
+            all_quotes=not technical_only(user),
+        )
+    }
+
+
+def request_document(db, rid, did):
+    """A revision that belongs to this request; anything else does not exist for the caller."""
+    document = one(
+        db,
+        """SELECT v.id,v.revision,v.clave_archivo,v.sha256,q.id quote_id,q.codigo,
+        d.clave_evidencia,d.formato_evidencia,d.sha256_evidencia
+        FROM revisiones_cotizacion v JOIN cotizaciones q ON q.id=v.cotizacion_id
+        LEFT JOIN decisiones_cotizacion d ON d.revision_id=v.id
+        WHERE q.solicitud_id=:rid AND v.id=:did""",
+        rid=rid,
+        did=did,
+    )
+    if not document:
+        raise AppError(404, "Cotización no encontrada.")
+    return document
+
+
+def record_decision(db, user, rid, did, sha256, decision, reason="", evidence=None):
+    """Store the client's answer to the latest revision and enable its assays when accepted."""
+    # Emissions share-lock the request too, so the revision cannot change under a decision.
+    request = one(
+        db, "SELECT id,estado_general,estado_solicitud FROM solicitudes WHERE id=:rid FOR UPDATE", rid=rid
+    )
+    if request["request_status"] != "CREATED":
+        raise AppError(409, "La solicitud ya no está abierta.")
+    document = request_document(db, rid, did)
+    origin = "COMMERCIAL" if evidence else "CLIENT"
+    prior = one(
+        db, "SELECT decision,origen,autor_id FROM decisiones_cotizacion WHERE revision_id=:did", did=did
+    )
+    if prior:
+        if (prior["decision"], prior["origen"], prior["actor_id"]) == (decision, origin, user["id"]):
+            return
+        raise AppError(409, "Esta cotización ya tiene una decisión registrada. Recarga la página.")
+    latest = one(
+        db,
+        "SELECT max(revision) revision FROM revisiones_cotizacion WHERE cotizacion_id=:qid",
+        qid=document["quote_id"],
+    )["revision"]
+    if document["revision"] != latest:
+        raise AppError(409, "Existe una revisión más reciente de esta cotización. Recarga la página.")
+    if document["sha256"] != sha256:
+        raise AppError(409, "La cotización fue actualizada. Recarga la página y revisa el nuevo PDF.")
+    key = mime = digest = None
+    if evidence:
+        content, mime = evidence
+        key = f"cotizaciones/{document['quote_id']}/evidencia-{uuid4()}"
+        digest = hashlib.sha256(content).hexdigest()
+    execute(
+        db,
+        """INSERT INTO decisiones_cotizacion(revision_id,decision,origen,motivo,autor_id,
+        clave_evidencia,formato_evidencia,sha256_evidencia)
+        VALUES(:did,:decision,:origin,:reason,:actor,:key,:mime,:digest)""",
+        did=did,
+        decision=decision,
+        origin=origin,
+        reason=reason,
+        actor=user["id"],
+        key=key,
+        mime=mime,
+        digest=digest,
+    )
+    if decision == "APPROVED":
+        execute(
+            db,
+            """UPDATE ensayos_muestra a SET revision_aprobada_id=v.id
+            FROM revisiones_cotizacion v,muestras s WHERE v.id=:did AND s.id=a.muestra_id AND s.solicitud_id=:rid
+            AND a.estado_revision='APPROVED' AND """
+            + QUOTED
+            + " @> to_jsonb(a.id::text)",
+            did=did,
+            rid=rid,
+        )
+    touch(db, rid)
+    label = f"Cotización {document['code']} · R{document['revision']} "
+    if evidence:
+        label += "aprobada por el cliente; Comercial adjuntó la evidencia"
+    else:
+        label += (
+            "aprobada por el cliente" if decision == "APPROVED" else "rechazada por el cliente: " + reason
+        )
+    audit(
+        db,
+        user,
+        label,
+        rid,
+        {"action": "quote_decision", "revision_id": did, "decision": decision, "origin": origin},
+        internal=False,
+    )
+    if evidence:
+        storage.put(key, content, mime)
+
+
+OPEN_REQUEST = "r.estado_general='CREATED' AND r.estado_solicitud<>'DRAFT'"
+LISTED = "SELECT count(*) FROM muestras s JOIN ensayos_muestra a ON a.muestra_id=s.id WHERE s.solicitud_id=r.id AND "
+APPROVED_TASK = "a.estado_revision='APPROVED' AND a.estado_ensayo<>'CANCELLED'"
+IN_REVIEW = "a.estado_revision='PENDING' AND a.estado_ensayo='PENDING'"
+
+
+def history_source(quote_filters, request_filters):
+    """Emitted quotes plus the open requests that still have none, in one common shape."""
+    header = "v.datos->'calculation'->'header'->>"
+    return (
+        f"""FROM (
+        SELECT q.id,q.codigo,q.solicitud_id,r.codigo request_code,v.id document_id,v.revision,v.creado_en,
+         {header}'customer' customer,{header}'contact' contact,{header}'issue_date' issue_date,
+         v.datos->'calculation'->>'valid_until' valid_until,(v.datos->'calculation'->>'total')::numeric total,
+         v.datos->>'issuer_name' issuer_name,u.nombre creator_name,r.estado_general,
+         CASE WHEN q.solicitud_id IS NULL THEN 'DIRECT' WHEN last.decision IS NOT NULL THEN last.decision
+          WHEN {OPEN_REQUEST} THEN 'PENDING' ELSE 'NONE' END approval_status,
+         CASE WHEN {OPEN_REQUEST} THEN ({LISTED}{APPROVED_TASK} AND NOT last.quoted @> to_jsonb(a.id::text))
+          ELSE 0 END unquoted_count,
+         CASE WHEN {OPEN_REQUEST} THEN ({LISTED}{IN_REVIEW}) ELSE 0 END review_count
+        FROM cotizaciones q JOIN usuarios u ON u.id=q.creado_por
+        LEFT JOIN solicitudes r ON r.id=q.solicitud_id
+        JOIN LATERAL (SELECT {QUOTED} quoted,d.decision FROM revisiones_cotizacion v
+         LEFT JOIN decisiones_cotizacion d ON d.revision_id=v.id
+         WHERE v.cotizacion_id=q.id ORDER BY v.revision DESC LIMIT 1) last ON true
+        JOIN LATERAL (SELECT v.* FROM revisiones_cotizacion v WHERE v.cotizacion_id=q.id AND """
+        + " AND ".join(quote_filters)
+        + f""" ORDER BY v.revision DESC LIMIT 1) v ON true
+        UNION ALL
+        SELECT NULL,NULL,r.id,r.codigo,NULL,NULL,r.creado_en,o.nombre,u.nombre,NULL,NULL,NULL,NULL,NULL,
+         r.estado_general,CASE WHEN n.approved>0 THEN 'TO_QUOTE' ELSE 'TO_REVIEW' END,n.approved,n.review
+        FROM solicitudes r JOIN empresas o ON o.id=r.empresa_id JOIN usuarios u ON u.id=r.creado_por
+        JOIN LATERAL (SELECT count(*) FILTER(WHERE {APPROVED_TASK}) approved,
+          count(*) FILTER(WHERE {IN_REVIEW}) review
+         FROM muestras s JOIN ensayos_muestra a ON a.muestra_id=s.id WHERE s.solicitud_id=r.id) n
+         ON n.approved>0 OR n.review>0
+        WHERE {OPEN_REQUEST} AND NOT EXISTS(SELECT 1 FROM cotizaciones q WHERE q.solicitud_id=r.id) AND """
+        + " AND ".join(request_filters)
+        + ") x"
+    )

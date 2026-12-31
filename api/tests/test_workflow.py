@@ -175,7 +175,7 @@ def test_full_service_and_project_isolation(db, users):
             ],
         ),
     )["id"]
-    for user, action, version in ((users["cliente"], "submit", 1), (users["jefe"], "approve", 2)):
+    for user, action, version in ((users["cliente"], "submit", 1), (users["comercial"], "approve", 2)):
         if action == "approve":
             approve_defined(db, user, rid, version)
         else:
@@ -315,11 +315,11 @@ def test_bulk_rolls_back_on_conflict(db, users):
     )
 
 
-def test_schema_eighteen_tables(db):
+def test_schema_twenty_tables(db):
     assert (
         one(
             db,
             "SELECT count(*) n FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'",
         )["n"]
-        == 18
+        == 20
     )

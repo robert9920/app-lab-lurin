@@ -4,6 +4,7 @@ from database import execute, one, rows
 from errors import AppError
 from security import (
     client_request,
+    global_reader,
     is_staff,
     laboratory_access,
     request_access,
@@ -11,10 +12,16 @@ from security import (
     scope_params,
     technical_only,
 )
+from services import quotes
 from services.common import audit, touch
 from services.projects import validate_code
 from services.statuses import assay_case, request_counts
 from validation import CustodyFields, complete_request, validate_coordinates
+
+
+def quote_ready(task):
+    """An approved assay starts with a quote accepted by the client; earlier approvals are exempt."""
+    return task["approved_revision_id"] is not None or task["quote_exempt"]
 
 
 def allowed_actions(user, task, request_status, codigo_ot=None):
@@ -42,7 +49,7 @@ def allowed_actions(user, task, request_status, codigo_ot=None):
             and codigo_ot
         ):
             actions.append("resume")
-    if state == "PENDING" and assigned and task["condition"] == "OK" and codigo_ot:
+    if state == "PENDING" and assigned and task["condition"] == "OK" and codigo_ot and quote_ready(task):
         actions.append("start")
     if state == "RUNNING" and assigned and task["started_at"]:
         actions.append("observe")
@@ -206,6 +213,7 @@ def state_reason_projection(db, tasks):
             task["state_reason_at"] = None
 
 
+EDITABLE_STAGES = ("DRAFT", "WAITING_ASSAYS", "SUBMITTED", "OBSERVED", "APPROVED")
 WITHDRAWAL_STAGES = ("WAITING_ASSAYS", "SUBMITTED", "OBSERVED", "APPROVED")
 
 
@@ -284,25 +292,18 @@ def detail(db, user, rid):
     r["can_cancel"] = (
         r["status"] != "DRAFT"
         and r["request_status"] == "CREATED"
-        and (client_request(user, r) or "MANAGER" in user["roles"])
+        and (client_request(user, r) or "QUOTER" in user["roles"])
+    )
+    r["can_observe"] = (
+        r["request_status"] == "CREATED" and r["status"] == "SUBMITTED" and "QUOTER" in user["roles"]
     )
     r["can_delete_draft"] = (
         client_request(user, r) and r["status"] == "DRAFT" and r["request_status"] == "CREATED"
     )
     r["can_edit"] = (
-        r["request_status"] == "CREATED"
-        and client_request(user, r)
-        and r["status"]
-        in (
-            "DRAFT",
-            "WAITING_ASSAYS",
-            "SUBMITTED",
-            "OBSERVED",
-        )
+        r["request_status"] == "CREATED" and client_request(user, r) and r["status"] in EDITABLE_STAGES
     )
-    r["can_edit_assays"] = (
-        r["request_status"] == "CREATED" and client_request(user, r) and r["status"] == "APPROVED"
-    )
+    r["can_export"] = client_request(user, r) or global_reader(user)
     r["samples"] = rows(
         db,
         "SELECT s.*,ARRAY(SELECT ensayo_id FROM ensayos_muestra WHERE muestra_id=s.id) assay_ids\n        FROM muestras s WHERE solicitud_id=:id ORDER BY posicion,codigo_cliente NULLS LAST,id",
@@ -369,13 +370,15 @@ def detail(db, user, rid):
     order = {aid: i for i, aid in enumerate(r["assay_columns"])}
     for sample in r["samples"]:
         sample["assay_ids"].sort(key=lambda aid: order.get(aid, len(order)))
+    quotes.attach_to_request(db, user, r)
     for t in r["tasks"]:
         t["assigned"] = t["technician_id"] is not None
+        t["quote_ready"] = quote_ready(t)
         t["allowed_actions"] = (
             allowed_actions(user, t, r["status"], r["codigo_ot"]) if r["request_status"] == "CREATED" else []
         )
         t["can_review"] = (
-            "MANAGER" in user["roles"]
+            "QUOTER" in user["roles"]
             and r["request_status"] == "CREATED"
             and r["status"] in ("WAITING_ASSAYS", "SUBMITTED", "APPROVED")
             and t["review_status"] == "PENDING"
@@ -461,6 +464,23 @@ def organization_for(db, user):
     return org
 
 
+APPLICANT_FIELDS = tuple(key for key in CustodyFields.model_fields if key.startswith("applicant_"))
+
+
+def applicant_values(db, user, organization_id, stored=None):
+    """Applicant data always comes from the account; a sent request keeps the copy it was sent with."""
+    org = one(db, "SELECT nombre,identificacion_tributaria FROM empresas WHERE id=:id", id=organization_id)
+    account = {
+        "applicant_company": org["name"],
+        "applicant_tax_id": org["tax_id"],
+        "applicant_contacts": user["name"],
+        "applicant_position": user["job_title"],
+        "applicant_email": user["email"],
+        "applicant_phone": user["phone"],
+    }
+    return {key: (stored or {}).get(key) or account[key] or None for key in APPLICANT_FIELDS}
+
+
 def lock_draft_id(db, rid):
     # Serialize retried creates and deletes of the same client-generated UUID.
     execute(db, "SELECT pg_advisory_xact_lock(hashtextextended(:k,0))", k=str(rid))
@@ -514,7 +534,8 @@ def create_request(db, user, data):
         "VALUES(coalesce(:draft_key,gen_random_uuid()),:columns,:pid,:org,:uid,:notes,:date,:arrival,:district,:province,:department,:project_name,"
         ":applicant_company,:applicant_tax_id,:applicant_contacts,:applicant_position,:applicant_email,:applicant_phone,:custody_reference,:dispatch_date,:sender_name,:sender_phone,:sender_email,:shipping_method) RETURNING id",
         project_name=project_name,
-        **data.model_dump(include=set(CustodyFields.model_fields)),
+        **data.model_dump(include=set(CustodyFields.model_fields) - set(APPLICANT_FIELDS)),
+        **applicant_values(db, user, org["id"]),
         draft_key=data.draft_key,
         columns=data.assay_columns or [],
         pid=code,
@@ -543,8 +564,8 @@ def missing_assays(db, rid):
 def edit_request(db, user, rid, data):
     require_role(user, "CLIENT")
     r = request_access(db, user, rid, data.version)
-    if not client_request(user, r) or r["status"] not in ("DRAFT", "WAITING_ASSAYS", "SUBMITTED", "OBSERVED"):
-        raise AppError(409, "Solo el autor puede editar una solicitud antes de su aprobación.")
+    if not client_request(user, r) or r["status"] not in EDITABLE_STAGES:
+        raise AppError(409, "Solo el autor puede editar una solicitud abierta.")
     if r["status"] != "DRAFT":
         complete_request(data.model_dump(exclude={"version"}))
     data.samples = declared_samples(data.samples)
@@ -626,12 +647,12 @@ def edit_request(db, user, rid, data):
                 }
             )
     for sid in set(existing) - set(ids):
-        if existing[sid]["received_at"] or one(
-            db,
-            "SELECT 1 FROM ensayos_muestra WHERE muestra_id=:id AND (estado_revision<>'PENDING' OR tecnico_id IS NOT NULL OR iniciado_en IS NOT NULL OR estado_ensayo<>'PENDING')",
-            id=sid,
-        ):
-            raise AppError(409, "No se puede eliminar una muestra recibida o con trabajo asignado.")
+        tasks = by_sample.get(sid, [])
+        if existing[sid]["received_at"] or not all(can_withdraw_task(t) for t in tasks):
+            raise AppError(409, "No se puede eliminar una muestra recibida o con ensayos aprobados.")
+        if r["status"] != "DRAFT":
+            for task in tasks:
+                withdraw_task(db, user, rid, task["id"])
         execute(db, "DELETE FROM muestras WHERE id=:id", id=sid)
     renamed = [
         s.id
@@ -683,7 +704,8 @@ def edit_request(db, user, rid, data):
         "distrito=:district,provincia=:province,departamento=:department,estado_solicitud=:state,nombre_proyecto=:project_name,"
         "empresa_solicitante=:applicant_company,ruc_solicitante=:applicant_tax_id,contactos_solicitante=:applicant_contacts,cargo_solicitante=:applicant_position,correo_solicitante=:applicant_email,telefono_solicitante=:applicant_phone,referencia_cadena=:custody_reference,fecha_envio=:dispatch_date,responsable_envio=:sender_name,telefono_envio=:sender_phone,correo_envio=:sender_email,medio_envio=:shipping_method WHERE id=:id",
         project_name=project_name,
-        **data.model_dump(include=set(CustodyFields.model_fields)),
+        **data.model_dump(include=set(CustodyFields.model_fields) - set(APPLICANT_FIELDS)),
+        **applicant_values(db, user, r["organization_id"], None if r["status"] == "DRAFT" else r),
         id=rid,
         pid=code,
         notes=data.notes,
@@ -750,13 +772,13 @@ def edit_assays(db, user, rid, data):
 def action(db, user, rid, data):
     r = request_access(db, user, rid, data.version)
     if data.action == "approve":
-        require_role(user, "MANAGER")
+        require_role(user, "QUOTER")
         raise AppError(409, "Selecciona los ensayos en Revisar ensayos para aprobarlos individualmente.")
     if data.action == "cancel":
         if r["status"] == "DRAFT":
             raise AppError(409, "Un borrador no puede cancelarse. Envíalo primero al laboratorio.")
-        if not (client_request(user, r) or "MANAGER" in user["roles"]):
-            raise AppError(403, "Solo el autor o jefatura pueden cancelar la solicitud.")
+        if not (client_request(user, r) or "QUOTER" in user["roles"]):
+            raise AppError(403, "Solo el autor o Comercial pueden cancelar la solicitud.")
         if not data.reason:
             raise AppError(400, "Indica el motivo de cancelación.")
         cancelled = rows(
@@ -790,11 +812,23 @@ def action(db, user, rid, data):
     }
     old, new = transitions[data.action]
     if data.action != "submit":
-        require_role(user, "MANAGER")
+        require_role(user, "MANAGER" if data.action == "close" else "QUOTER")
     else:
         require_role(user, "CLIENT")
         if not client_request(user, r):
             raise AppError(404, "Solicitud no encontrada.")
+        if r["status"] == "DRAFT":
+            # The account may have been completed after the draft was last saved.
+            applicant = applicant_values(db, user, r["organization_id"])
+            r.update(applicant)
+            execute(
+                db,
+                "UPDATE solicitudes SET empresa_solicitante=:applicant_company,ruc_solicitante=:applicant_tax_id,"
+                "contactos_solicitante=:applicant_contacts,cargo_solicitante=:applicant_position,"
+                "correo_solicitante=:applicant_email,telefono_solicitante=:applicant_phone WHERE id=:id",
+                id=rid,
+                **applicant,
+            )
         complete_request(
             {
                 **{key: r[key] for key in CustodyFields.model_fields},
@@ -898,7 +932,7 @@ def action(db, user, rid, data):
 
 
 def review_assays(db, user, rid, data):
-    require_role(user, "MANAGER")
+    require_role(user, "QUOTER")
     r = request_access(db, user, rid, data.version)
     if r["status"] not in ("WAITING_ASSAYS", "SUBMITTED", "APPROVED"):
         raise AppError(409, "La solicitud debe estar enviada y abierta para revisar sus ensayos.")
@@ -931,9 +965,9 @@ def review_assays(db, user, rid, data):
         audit(
             db,
             user,
-            "Ensayo aprobado por jefatura"
+            "Ensayo aprobado por Comercial"
             if decision.decision == "APPROVED"
-            else "Ensayo rechazado por jefatura",
+            else "Ensayo rechazado por Comercial",
             rid,
             {
                 "task_id": decision.task_id,
@@ -1138,6 +1172,8 @@ def update_tasks(db, user, rid, data):
             raise AppError(404, "Ensayo no encontrado.")
         if not manager and task["technician_id"] != user["id"]:
             raise AppError(403, "Solo puedes modificar ensayos asignados a ti.")
+        if data.action == "start" and task["approved"] and not quote_ready(task):
+            raise AppError(409, "El cliente aún no aprobó la cotización de este ensayo.")
         if data.action not in allowed_actions(user, task, "APPROVED", request["codigo_ot"]):
             raise AppError(
                 409, "La acción requiere un estado, responsable y material compatibles. Recarga la lista."

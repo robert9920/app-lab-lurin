@@ -15,6 +15,8 @@ TABLE_NAMES = {
     "quote_rules": "reglas_cotizacion",
     "quotes": "cotizaciones",
     "quote_revisions": "revisiones_cotizacion",
+    "quote_decisions": "decisiones_cotizacion",
+    "request_numbering": "numeracion_solicitudes",
 }
 FIELD_NAMES = {
     "name": "nombre",
@@ -26,6 +28,7 @@ FIELD_NAMES = {
     "organization_id": "empresa_id",
     "email": "correo",
     "password_hash": "hash_contrasena",
+    "must_change_password": "cambiar_contrasena",
     "created_at": "creado_en",
     "code": "codigo",
     "user_id": "usuario_id",
@@ -84,6 +87,8 @@ FIELD_NAMES = {
     "sample_id": "muestra_id",
     "assay_id": "ensayo_id",
     "review_status": "estado_revision",
+    "approved_revision_id": "revision_aprobada_id",
+    "quote_exempt": "cotizacion_exenta",
     "technician_id": "tecnico_id",
     "state": "estado_ensayo",
     "planned_start": "inicio_previsto",

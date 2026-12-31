@@ -31,6 +31,7 @@ import WorkOrderForm from "../components/WorkOrderForm";
 import AssaysReview from "../components/AssaysReview";
 import ReceptionForm from "../components/ReceptionForm";
 import WorkPanel from "../components/WorkPanel";
+import RequestQuotes from "../components/RequestQuotes";
 import ReportUpload from "../components/ReportUpload";
 const conditionRank = rankIn([
   "NOT_RECEIVED",
@@ -62,13 +63,24 @@ export default function RequestDetail() {
   const [sampleSort, setSampleSort] = useLocalSort();
   const staff = user.roles.some((x) => ["TECH", "MANAGER"].includes(x)),
     manager = user.roles.includes("MANAGER"),
-    canWrite = staff || user.roles.includes("CLIENT"),
-    canRequest = user.roles.includes("CLIENT");
-  const tab = ["summary", "reception", "work", "documents", "history"].includes(
-    params.get("tab"),
-  )
+    commercial = user.roles.includes("QUOTER"),
+    canWrite = staff || commercial || user.roles.includes("CLIENT");
+  const tabs = [
+    ["summary", "Resumen y muestras"],
+    ...(r?.quote ? [["quotes", "Cotizaciones"]] : []),
+    ["reception", "Recepción"],
+    ["work", "Ensayos"],
+    ["documents", "Documentos"],
+    ["history", "Historial"],
+  ];
+  const tab = tabs.some(([key]) => key === params.get("tab"))
     ? params.get("tab")
     : "summary";
+  function openTab(key) {
+    const next = new URLSearchParams(params);
+    next.set("tab", key);
+    setParams(next);
+  }
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -157,6 +169,18 @@ export default function RequestDetail() {
       setError(messageOf(e));
     }
   }
+  async function exportExcel() {
+    try {
+      await fetchPdf(
+        "/requests/" + id + "/matrix",
+        "muestras-" + r.code + ".xlsx",
+        false,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }
   const back = safeReturn(params.get("from"));
   return (
     <>
@@ -188,22 +212,23 @@ export default function RequestDetail() {
           >
             <RequestBadges request={r} />
           </PageHead>
+          {r.quote?.can_decide && tab !== "quotes" && (
+            <div className="quote-banner" role="status">
+              <span>
+                <b>Cotización por aprobar.</b> {r.quote.code} · R
+                {r.quote.revision} espera tu respuesta para iniciar los ensayos.
+              </span>
+              <Button variant="primary" onClick={() => openTab("quotes")}>
+                Revisar cotización
+              </Button>
+            </div>
+          )}
           <div className="tabs">
-            {[
-              ["summary", "Resumen y muestras"],
-              ["reception", "Recepción"],
-              ["work", "Ensayos"],
-              ["documents", "Documentos"],
-              ["history", "Historial"],
-            ].map(([key, name]) => (
+            {tabs.map(([key, name]) => (
               <button
                 key={key}
                 className={tab === key ? "active" : ""}
-                onClick={() => {
-                  const p = new URLSearchParams(params);
-                  p.set("tab", key);
-                  setParams(p);
-                }}
+                onClick={() => openTab(key)}
               >
                 {name}
               </button>
@@ -223,11 +248,9 @@ export default function RequestDetail() {
               <>
                 <div className="summary-heading">
                   <h2>Solicitud y muestras</h2>
-                  {(r.can_edit || r.can_edit_assays) && (
+                  {r.can_edit && (
                     <Link className="btn" to={"/requests/" + id + "/edit"}>
-                      {r.can_edit_assays
-                        ? "Solicitar ensayos"
-                        : "Editar solicitud"}
+                      Editar solicitud
                     </Link>
                   )}
                 </div>
@@ -236,7 +259,11 @@ export default function RequestDetail() {
                   objetivo entrega resultados: {fmtDate(r.target_date)} · OT:{" "}
                   {r.codigo_ot || "Sin OT"} · Versión {r.version}
                 </p>
-                <CustodySummary data={r} rid={r.id} saved={r.custody_file} />
+                <CustodySummary data={r} rid={r.id} saved={r.custody_file}>
+                  {r.can_export && (
+                    <Button onClick={exportExcel}>Exportar Excel</Button>
+                  )}
+                </CustodySummary>
                 <div className="table-scroll">
                   <table>
                     <thead>
@@ -372,17 +399,15 @@ export default function RequestDetail() {
                     </div>
                   )}
                   <div className="form-actions">
-                    {canRequest &&
-                      r.request_status === "CREATED" &&
-                      ["DRAFT", "OBSERVED"].includes(r.status) && (
-                        <Button
-                          variant="primary"
-                          busy={busy}
-                          onClick={() => act("submit")}
-                        >
-                          Enviar al laboratorio
-                        </Button>
-                      )}
+                    {r.can_edit && ["DRAFT", "OBSERVED"].includes(r.status) && (
+                      <Button
+                        variant="primary"
+                        busy={busy}
+                        onClick={() => act("submit")}
+                      >
+                        Enviar al laboratorio
+                      </Button>
+                    )}
                     {r.can_delete_draft && (
                       <Button disabled={busy} onClick={deleteDraft}>
                         Eliminar borrador
@@ -390,13 +415,19 @@ export default function RequestDetail() {
                     )}
                     {r.can_cancel && (
                       <>
-                        <Field label="Motivo de cancelación">
+                        <Field
+                          label={
+                            r.can_observe
+                              ? "Motivo de observación o cancelación"
+                              : "Motivo de cancelación"
+                          }
+                        >
                           <input
                             value={reason}
                             onChange={(e) => setReason(e.target.value)}
                           />
                         </Field>
-                        {manager && r.status === "SUBMITTED" && (
+                        {r.can_observe && (
                           <Button
                             busy={busy}
                             disabled={!reason.trim()}
@@ -414,7 +445,7 @@ export default function RequestDetail() {
                         </Button>
                       </>
                     )}
-                    {manager &&
+                    {commercial &&
                       r.request_status === "CREATED" &&
                       ["WAITING_ASSAYS", "SUBMITTED", "APPROVED"].includes(
                         r.status,
@@ -438,6 +469,13 @@ export default function RequestDetail() {
                   </div>
                 </div>
               </>
+            )}
+            {tab === "quotes" && (
+              <RequestQuotes
+                request={r}
+                commercial={commercial}
+                onDone={setR}
+              />
             )}
             {tab === "reception" && (
               <>

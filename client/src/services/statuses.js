@@ -16,6 +16,21 @@ export const requestStatuses = [
   ["CLOSED", "Cerrado"],
 ].map(([id, name]) => ({ id, name }));
 
+// Answer of the client to a quote, plus the work still pending before it exists.
+export const quoteStatuses = [
+  ["TO_REVIEW", "Ensayos por revisar"],
+  ["TO_QUOTE", "Por cotizar"],
+  ["PENDING", "Pendiente de aprobación"],
+  ["APPROVED", "Aprobada"],
+  ["REJECTED", "Rechazada"],
+].map(([id, name]) => ({ id, name }));
+export const quoteLabels = {
+  ...Object.fromEntries(quoteStatuses.map(({ id, name }) => [id, name])),
+  SUPERSEDED: "Reemplazada por otra revisión",
+  DIRECT: "No requiere aprobación",
+  NONE: "Sin decisión",
+};
+
 export function requestState(request) {
   return request.status === "DRAFT" ? "DRAFT" : request.request_status;
 }

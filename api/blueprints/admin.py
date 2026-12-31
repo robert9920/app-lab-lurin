@@ -16,6 +16,12 @@ def admin(db, req):
     return u
 
 
+def catalog_editor(db, req):
+    u = session(db, req)
+    require_role(u, "ADMIN", "MANAGER")
+    return u
+
+
 def administrative_lock(db):
     execute(db, "SELECT pg_advisory_xact_lock(481701)")
 
@@ -30,14 +36,18 @@ def valid_company(db, organization, roles):
 @bp.route(route="management/data", methods=["GET"])
 @endpoint
 def admin_data(db, req):
-    admin(db, req)
+    user = catalog_editor(db, req)
+    catalog = rows(db, "SELECT * FROM catalogo_ensayos ORDER BY codigo")
+    if "ADMIN" not in user["roles"]:
+        # The laboratory head only maintains the assay catalog.
+        return {"catalog": catalog}
     return {
         "organizations": rows(db, "SELECT * FROM empresas ORDER BY nombre"),
         "users": rows(
             db,
             "SELECT u.id,u.nombre,u.correo,u.num_telefono,u.cargo,u.roles,u.activo,u.empresa_id,\n                c.ultima_conexion_en last_connected_at FROM usuarios u\n                LEFT JOIN conexiones_usuarios c ON c.usuario_id=u.id ORDER BY u.nombre",
         ),
-        "catalog": rows(db, "SELECT * FROM catalogo_ensayos ORDER BY codigo"),
+        "catalog": catalog,
     }
 
 
@@ -96,7 +106,7 @@ def admin_users(db, req):
     valid_company(db, p.organization_id, p.roles)
     r = one(
         db,
-        "INSERT INTO usuarios(nombre,correo,num_telefono,cargo,empresa_id,roles,hash_contrasena) VALUES(:n,:e,:phone,:job_title,:o,:roles,:hash) RETURNING id",
+        "INSERT INTO usuarios(nombre,correo,num_telefono,cargo,empresa_id,roles,hash_contrasena,cambiar_contrasena) VALUES(:n,:e,:phone,:job_title,:o,:roles,:hash,true) RETURNING id",
         n=p.name,
         e=str(p.email).lower(),
         phone=p.phone or None,
@@ -159,7 +169,7 @@ def reset_password(db, req):
         raise AppError(404, "Usuario no encontrado.")
     execute(
         db,
-        "UPDATE usuarios SET hash_contrasena=:hash WHERE id=:id",
+        "UPDATE usuarios SET hash_contrasena=:hash,cambiar_contrasena=true WHERE id=:id",
         hash=hasher.hash(p.password),
         id=target["id"],
     )
@@ -171,7 +181,7 @@ def reset_password(db, req):
 @bp.route(route="management/catalog", methods=["POST"])
 @endpoint
 def admin_catalog(db, req):
-    u, p = admin(db, req), body(req, Catalog)
+    u, p = catalog_editor(db, req), body(req, Catalog)
     result = one(
         db,
         """INSERT INTO catalogo_ensayos(codigo,nombre,metodo,categoria,precio,activo,
@@ -187,7 +197,7 @@ def admin_catalog(db, req):
 @bp.route(route="management/catalog/{id}", methods=["PUT"])
 @endpoint
 def edit_catalog(db, req):
-    u, p = admin(db, req), body(req, Catalog)
+    u, p = catalog_editor(db, req), body(req, Catalog)
     catalog_id = uid(req.route_params["id"])
     current = one(db, "SELECT * FROM catalogo_ensayos WHERE id=:id FOR UPDATE", id=catalog_id)
     if not current:

@@ -1,5 +1,35 @@
 # Publicación en Azure desde VS Code
 
+## Comercial y aprobación de cotizaciones · actualizar de 15 a 16
+
+La api nueva exige la versión 16 y la anterior no funciona con ella. Reserva una ventana corta y haz los pasos seguidos. No hay variables, dependencias ni servicios nuevos.
+
+**En local**
+
+1. Detén `func start` y `npm run dev`.
+2. Respalda `lab_lc_v3`. En pgAdmin, como propietario, comprueba que la versión sea **15** y ejecuta completo **solo [SQL 14](../sql/14_comercial_aprobacion_cotizaciones.sql)**:
+
+   ```sql
+   SELECT current_database(), max(version) FROM migraciones_esquema;
+   ```
+
+3. Repite la consulta: debe devolver **16**. Vuelve a iniciar las dos ventanas.
+
+**En Azure**
+
+1. Decide qué cuenta tendrá el rol **Comercial**. Sin ella nadie puede aprobar ensayos.
+2. Respalda PostgreSQL y el contenedor privado, y **detén la Function App**.
+3. Conectado a **lab_lc** como propietario, comprueba la versión **15** y ejecuta completo **solo SQL 14**. Es una transacción: si falla o la versión no coincide, no cambia nada.
+   - Conserva códigos, cotizaciones, usuarios y contraseñas.
+   - Los ensayos ya aprobados podrán iniciarse sin cotización.
+   - Si existe `lab_runtime`, recibe los permisos necesarios. Para otro rol limitado, repite los GRANT del final del script con su nombre.
+4. Confirma la versión **16**.
+5. Desde VS Code publica **api** en la Function App e iníciala. Después publica **client** en App Service.
+6. En Administración asigna **Comercial** a quien corresponda. Quien ya era Cotizador aparece como Comercial, sin cambios en su cuenta. Editar una cuenta cierra sus sesiones.
+7. Prueba el recorrido: el cliente envía, Comercial aprueba y cotiza, el cliente aprueba la cotización y jefatura ve habilitado «Iniciar». Crea también un usuario de prueba con contraseña generada y comprueba que se le pida elegir la suya.
+
+La evidencia de aprobación se guarda en el mismo contenedor privado, bajo `cotizaciones/`. Para volver atrás, restaura juntas la base, los archivos y los paquetes anteriores del mismo punto.
+
 ## Solicitud del cliente · actualizar de 14 a 15
 
 1. Consultar en pgAdmin la base y la versión antes de elegir el script. El destino local es `lab_lc_v3` y el de Azure es `lab_lc`.
@@ -63,22 +93,22 @@ Guardar reinicia la Function App. Después, en las herramientas de red del naveg
 [sql/limpieza_datos_operativos.sql](../sql/limpieza_datos_operativos.sql):
 - **Conserva:** el catálogo de ensayos, la versión del esquema, las reglas de cotización y únicamente `admin@example.com`, con su contraseña y sin empresa.
 - **Borra:** todo lo demás, incluidas todas las empresas y el historial administrativo.
-- **Reinicia:** la numeración de solicitudes (la próxima será SOL-00000001) y el último correlativo de cotizaciones a 0, así que la próxima cotización será `COT-26-001`.
+- **Reinicia:** la numeración de solicitudes (la próxima será SOL-26-00000001, con el año en curso) y el último correlativo de cotizaciones a 0, así que la próxima cotización será `COT-26-001`.
 
 No es una migración: no se ejecuta en instalaciones nuevas ni la ejecuta `manage.py migrate`.
 
 1. Respaldar PostgreSQL (copia del servidor flexible o `pg_dump`) y, si se quiere conservar evidencia, el contenedor de archivos.
 2. **Detener** la Function App. Esto detiene también el temporizador `cleanup_draft_photos` y evita escrituras durante la limpieza.
-3. Verificar el destino con `SELECT current_database(), max(version) FROM migraciones_esquema;`: debe ser **lab_lc** y **14**.
+3. Verificar el destino con `SELECT current_database(), max(version) FROM migraciones_esquema;`: debe ser **lab_lc** y **16**.
 4. Ejecutar el script completo como **propietario** (pgAdmin con la consulta completa, o `psql -v ON_ERROR_STOP=1 -f`).
    - Se ejecuta en una sola transacción.
-   - Comprueba la versión 14 y que exista el administrador activo. Si falta, no borra nada.
-   - Deshabilita y vuelve a habilitar los cuatro triggers de protección, y valida el resultado antes del COMMIT.
+   - Comprueba la versión 16 y que exista el administrador activo. Si falta, no borra nada.
+   - Deshabilita y vuelve a habilitar los triggers de protección, y valida el resultado antes del COMMIT.
    - Ante cualquier error se revierte por completo.
 5. **Vaciar los archivos en Blob.** Ninguna fila conservada apunta a archivos, así que se vacía todo el contenedor privado de la aplicación (`STORAGE_CONTAINER`, en esta instalación `lab-informes`). Contiene:
    - informes `{solicitud}/{informe}.pdf` en la raíz;
    - fotos en `fotos/`;
-   - cotizaciones en `cotizaciones/`.
+   - cotizaciones y evidencias de aprobación en `cotizaciones/`.
 
    Desde el portal, en **Cuenta de almacenamiento → Contenedores → lab-informes**, selecciona todos y elimina. También puedes usar `az storage blob delete-batch --account-name <cuenta> --source lab-informes --auth-mode login` con un usuario que tenga Storage Blob Data Contributor.
 
@@ -101,10 +131,10 @@ No es una migración: no se ejecuta en instalaciones nuevas ni la ejecuta `manag
   - todas las solicitudes, incluidos los borradores, con sus muestras, ensayos, informes, fotos, historial y comentarios;
   - todas las cotizaciones, directas y generadas desde solicitudes, con sus revisiones;
   - el registro de borradores eliminados.
-- **Reinicia:** la numeración de solicitudes (la próxima será SOL-00000001) y el último correlativo de cotizaciones a 0, así que la próxima cotización será `COT-26-001`.
+- **Reinicia:** la numeración de solicitudes (la próxima será SOL-26-00000001, con el año en curso) y el último correlativo de cotizaciones a 0, así que la próxima cotización será `COT-26-001`.
 
 1. Respaldar PostgreSQL y **detener** la Function App.
-2. Verificar que el destino sea **lab_lc** en versión **14**.
+2. Verificar que el destino sea **lab_lc** en versión **16**.
 3. Ejecutar el script completo como **propietario**.
    - Se ejecuta en una sola transacción.
    - Antes del COMMIT comprueba que no queden solicitudes ni cotizaciones, y que empresas, usuarios, catálogo e historial administrativo sigan intactos.
@@ -158,11 +188,11 @@ En local aplica el mismo SQL a **lab_lc_v3** si está en versión 10, instala la
 
    El ajuste queda solo en Functions o en una referencia privada de Key Vault. Para prueba local, usar datos ficticios en `api/local.settings.json`. Sin datos válidos, la preparación y el cálculo están disponibles, y la emisión se bloquea con 503. El contenido bancario queda dentro del PDF privado de cada revisión. El paquete `api` incluye `data/quote-template.pdf`, la base de diseño sin datos bancarios derivada de la exportación de Word. Mantener los archivos de `Extra` fuera de Azure, Git y el frontend. Las cotizaciones emitidas siguen en el almacenamiento privado, bajo `cotizaciones/`.
 4. Publicar primero **api** a Function App con compilación remota y después **client** a App Service como carpeta con código, lockfile y proxy. Verificar logs de arranque y las nuevas rutas `/api/quotes`. Mantener el comando de inicio y variables del proxy descritos más abajo.
-5. Asignar un usuario de prueba a **Cotizador**, confirmar la numeración real con jefatura en Reglas y emitir una cotización directa y otra vinculada. Verificar montos, PDF, revisión histórica, denegación sin rol y `429`/Retry-After. Confirmar HTTPS y que la red y la Function Key impiden acceso directo sin autorización. Retirar el acceso de prueba que no se necesite.
+5. Asignar un usuario de prueba a **Comercial**, confirmar la numeración real con jefatura en Reglas y emitir una cotización directa y otra vinculada. Verificar montos, PDF, revisión histórica, denegación sin rol y `429`/Retry-After. Confirmar HTTPS y que la red y la Function Key impiden acceso directo sin autorización. Retirar el acceso de prueba que no se necesite.
 
 No se requiere un recurso nuevo. Añadir al presupuesto de PostgreSQL un pool de contadores de hasta dos conexiones por proceso de Functions, además de las cinco conexiones del pool normal. El cupo de IP del proxy se aplica por instancia. Si se debe revertir, preservar los PDF y las emisiones registradas desde el corte y restaurar la base y paquetes compatibles con la política de recuperación.
 
-Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 15), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–13 son actualizaciones para bases existentes.
+Instalación nueva: SQL00 de producción crea `lab_lc`. Ejecutar SQL01 (esquema 16), SQL02, SQL04 si se usa `lab_runtime` y bootstrap. SQL05–14 son actualizaciones para bases existentes.
 
 ## Antecedente: esquema 8 → 9 sin eliminar datos
 

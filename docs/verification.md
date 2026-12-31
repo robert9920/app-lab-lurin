@@ -1,6 +1,18 @@
-# Verificación del esquema 15
+# Verificación del esquema 16
 
-## Solicitud del cliente · etapa 1
+## Comercial y aprobación de cotizaciones
+
+Todo se ejecutó en local, en un PostgreSQL 17 aislado y con datos ficticios.
+
+- **Migración 15→16.** [SQL 14](../sql/14_comercial_aprobacion_cotizaciones.sql) conservó los códigos existentes y marcó exentos los 13 ensayos ya aprobados. La segunda ejecución se rechazó. La estructura final coincide con la instalación limpia. Doce altas simultáneas como `lab_runtime` dieron SOL-26-00000001 a SOL-26-00000012, sin repetidos ni saltos. `lab_runtime` no puede eliminar decisiones.
+- **Limpieza.** Ambos scripts terminaron en COMMIT, también con una cotización ya decidida, y la numeración volvió a SOL-26-00000001.
+- **Backend.** Pasaron 145 pruebas y Ruff. Las 13 nuevas (`test_schema16.py`) cubren numeración, edición con ensayos aprobados, permisos por rol, privacidad de cotizaciones, decisión con PDF desactualizado, evidencia obligatoria, ensayos que no pueden salir, inicio bloqueado y permitido, contraseña temporal, catálogo de jefatura y Excel.
+- **Frontend.** Pasaron Prettier, ESLint, 35 pruebas y la compilación de Vite.
+- **Chrome con Playwright,** contra Functions con el rol `lab_runtime`: 25 comprobaciones correctas del recorrido completo con cliente, Comercial, jefatura y administración. Incluyen campos en gris, Excel de jefatura, aprobación del cliente, nueva revisión con ensayos bloqueados, aprobación con evidencia, contraseña generada y elegida, vista móvil e íconos.
+- **Sin ejecutar.** Las pruebas de `client/e2e` corresponden a esquemas anteriores (usan el título de solicitud retirado y la revisión por jefatura) y no se actualizaron.
+- **Pendiente en el entorno real.** Aplicar SQL 14 con respaldo, publicar api y client, y repetir el recorrido en Azure, incluida la evidencia en Blob. No se modificaron las bases de usuario ni Azure.
+
+## Solicitud del cliente · etapa 1 (esquema 15)
 
 - **Migración.** En una instancia aislada de PostgreSQL 17, se preparó `lab_lc_v15_migration_test` con el esquema 14 de Git, catálogo, datos de prueba y permisos. [SQL 13](../sql/13_solicitud_cadena_custodia.sql) conservó los identificadores, códigos, versiones y estados de las tres solicitudes, y dejó 18 tablas en la versión 15. Se rechazó la repetición del script y se comprobó el permiso de inserción de `lab_runtime` en `cadenas_custodia`.
 - **Instalación limpia.** Se ejecutaron los scripts 01 a 04 en `lab_lc_v15_unit_test`. Las columnas, tipos, nulabilidad y valores predeterminados coincidieron con la base migrada.

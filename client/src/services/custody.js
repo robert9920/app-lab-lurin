@@ -35,6 +35,22 @@ export function applicantDefaults(user) {
   });
 }
 
+// A sent request keeps the copy it was sent with; the account fills only its gaps.
+export function applicantValues(request, user) {
+  const account =
+    request.organization_id === user.organization_id
+      ? applicantDefaults(user)
+      : {};
+  return Object.fromEntries(
+    applicantFields.map(([k]) => [
+      k,
+      (request.status === "DRAFT"
+        ? account[k] || request[k]
+        : request[k] || account[k]) || "",
+    ]),
+  );
+}
+
 export const projectLabel = (code, name) =>
   code && name && code !== name ? code + " - " + name : code || "";
 
@@ -51,7 +67,8 @@ export function selectProject(form, code, origin) {
 }
 
 export function missingCustody(form) {
-  return fields
+  // Applicant data belongs to the account, so the client cannot complete it here.
+  return dispatchFields
     .filter(([key, , , optional]) => !optional && !form[key]?.trim())
     .map(([, label]) => label);
 }

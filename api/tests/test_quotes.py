@@ -412,8 +412,9 @@ def test_quote_history_filters_latest_matching_in_lima(db, quoter, users):
     client = options("customer", "ejemplo")["items"][0]
     ana = options("contact", "Pérez")["items"][0]
     assert client["name"] == "Cliente, Ejemplo" and ana["name"] == "Ana Pérez"
-    assert options("customer")["total"] == 1
-    latest = listing()[0]
+    # The unquoted demo requests also contribute their company and author.
+    assert options("customer")["total"] == 2
+    latest = listing(customer=client["id"])[0]
     assert latest["document_id"] == second["id"] and latest["valid_until"] == "2027-01-10"
     earlier = listing(
         customer=client["id"], contact=ana["id"], created_from="2026-12-04", created_to="2026-12-04"

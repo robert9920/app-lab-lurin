@@ -236,6 +236,13 @@ export default function WorkPanel({
                       )}
                       <td>
                         <Badge state={t.assay_status || assayStatus(t)} />
+                        {t.approved &&
+                          t.state === "PENDING" &&
+                          !t.quote_ready && (
+                            <small className="block approval-note">
+                              Falta cotización aprobada
+                            </small>
+                          )}
                         {t.state_reason && (
                           <div className="assay-state-reason">
                             <strong>

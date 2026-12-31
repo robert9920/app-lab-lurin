@@ -21,6 +21,19 @@ class Password(Model):
     password: str = Field(min_length=15, max_length=128)
 
 
+class OwnPassword(Password):
+    @field_validator("password")
+    @classmethod
+    def mixed(cls, value):
+        if not (
+            any(c.isupper() for c in value)
+            and any(c.islower() for c in value)
+            and any(c.isdigit() for c in value)
+        ):
+            raise ValueError("Incluye mayúsculas, minúsculas y números")
+        return value
+
+
 class Version(Model):
     version: int = Field(gt=0, strict=True)
 
@@ -78,12 +91,8 @@ class CustodyFields(Model):
         return value
 
 
+# Applicant data is copied from the account by the server, so a gap there never blocks the client.
 REQUIRED_CUSTODY = {
-    "applicant_company": "Empresa solicitante",
-    "applicant_tax_id": "RUC",
-    "applicant_contacts": "Contacto(s)",
-    "applicant_email": "Correo electrónico",
-    "applicant_phone": "Teléfono",
     "custody_reference": "N.º de solicitud o cadena de custodia del cliente",
     "dispatch_date": "Fecha de envío",
     "sender_name": "Personal responsable del envío",
@@ -247,6 +256,20 @@ def validate_coordinates(data, previous=None):
             continue
         if value is not None and not lower <= value < upper:
             raise AppError(400, label + "; se permiten decimales.")
+
+
+class QuoteDecision(Model):
+    """The client decides on the exact revision that was shown, identified by its sha256."""
+
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    decision: Literal["APPROVED", "REJECTED"]
+    reason: str = Field(default="", max_length=3000)
+
+    @model_validator(mode="after")
+    def rejection_reason(self):
+        if self.decision == "REJECTED" and not self.reason:
+            raise ValueError("Indica el motivo del rechazo")
+        return self
 
 
 class Action(Version):

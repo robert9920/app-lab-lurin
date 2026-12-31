@@ -200,4 +200,5 @@ def test_assigned_technician_cannot_read_full_chain(db, users):
     assert scoped["samples"][0]["description"] == "Arena fina"
     assert "custody_file" not in scoped and not set(CUSTODY).intersection(scoped)
     assert invoke("custody", headers=tech, route=route).status_code == 404
-    assert attach(owner, rid, 3, pdf()).status_code == 403
+    # The author keeps replacing the chain while the request is open, also after an approval.
+    assert body(attach(owner, rid, 3, pdf()))["version"] == 4

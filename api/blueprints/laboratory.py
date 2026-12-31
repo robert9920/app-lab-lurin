@@ -6,12 +6,14 @@ from http_helpers import body, endpoint, uid
 from security import (
     REQUEST_SCOPE,
     SAMPLE_SCOPE,
+    laboratory_user,
     request_access,
     require_role,
     scope_params,
     session,
     technical_only,
 )
+from services import quotes
 from services import workflow as w
 from services.common import audit, touch
 from services.filters import TASK_STATES, request_filters, request_state_filter, sort_order, state_filter
@@ -141,7 +143,7 @@ def catalog(db, req):
 @bp.route(route="technicians", methods=["GET"])
 @endpoint
 def technicians(db, req):
-    u = session(db, req)
+    u = laboratory_user(session(db, req))
     require_role(u, "ADMIN", "MANAGER", "TECH")
     return rows(
         db,
@@ -157,6 +159,8 @@ def requests(db, req):
     if req.method == "POST":
         created = w.create_request(db, u, body(req, DraftCreate))
         return {**w.detail(db, u, created["id"]), "creation_replayed": bool(created.get("replayed"))}
+    if req.params.get("view") == "reception":
+        u = laboratory_user(u)
     params = {
         **scope_params(u),
         "q": "%" + req.params.get("q", "")[:150] + "%",
@@ -244,11 +248,13 @@ def requests(db, req):
         **scope_params(u),
     )
     by_id = {row["rid"]: row for row in stats}
+    pending_quotes = quotes.awaiting_decision(db, u, list(by_id))
     for item in result["items"]:
         item.pop("assay_columns", None)
         stat = by_id.get(item["id"], {})
         missing = stat.get("missing", 0)
         item["pending_assays"] = bool(missing)
+        item["quote_pending"] = item["id"] in pending_quotes and item["request_status"] == "CREATED"
         item["assay_counts"] = normalize_counts(
             {
                 **(stat.get("counts") or {}),
@@ -316,7 +322,7 @@ def comments(db, req):
 @bp.route(route="work", methods=["GET", "POST"])
 @endpoint
 def work(db, req):
-    u = session(db, req)
+    u = laboratory_user(session(db, req))
     require_role(u, "ADMIN", "MANAGER", "TECH")
     if req.method == "POST":
         data = body(req, WorkUpdate)
@@ -376,10 +382,11 @@ def work(db, req):
     work_source = (
         "FROM (SELECT ax.id,ax.muestra_id,ax.ensayo_id,ax.tecnico_id,ax.estado_revision,ax.estado_ensayo,"
         "ax.inicio_previsto,ax.fin_previsto,ax.iniciado_en,ax.completado_en,ax.observaciones,"
-        "'assay'::text row_kind FROM ensayos_muestra ax UNION ALL "
+        "ax.revision_aprobada_id,ax.cotizacion_exenta,'assay'::text row_kind FROM ensayos_muestra ax UNION ALL "
         "SELECT NULL::uuid id,sx.id muestra_id,NULL::uuid ensayo_id,NULL::uuid tecnico_id,"
         "NULL::text estado_revision,NULL::text estado_ensayo,NULL::date inicio_previsto,NULL::date fin_previsto,"
         "NULL::timestamptz iniciado_en,NULL::timestamptz completado_en,''::text observaciones,"
+        "NULL::uuid revision_aprobada_id,false cotizacion_exenta,"
         "'sample_without_assays'::text row_kind FROM muestras sx WHERE NOT EXISTS"
         "(SELECT 1 FROM ensayos_muestra ax WHERE ax.muestra_id=sx.id)) a "
         "JOIN muestras s ON s.id=a.muestra_id JOIN solicitudes r ON r.id=s.solicitud_id "
@@ -401,6 +408,7 @@ def work(db, req):
     w.state_reason_projection(db, [t for t in result["items"] if t["row_kind"] == "assay"])
     for task in result["items"]:
         task["assigned"] = task["technician_id"] is not None
+        task["quote_ready"] = w.quote_ready(task)
         task["allowed_actions"] = (
             w.allowed_actions(u, task, task["workflow_status"], task["codigo_ot"])
             if task["row_kind"] == "assay" and task["request_status"] == "CREATED"
@@ -412,7 +420,7 @@ def work(db, req):
 @bp.route(route="dashboard", methods=["GET"])
 @endpoint
 def dashboard(db, req):
-    u = session(db, req)
+    u = laboratory_user(session(db, req))
     require_role(u, "ADMIN", "MANAGER", "TECH")
     params = scope_params(u)
     scope = " AND (:all_samples OR a.tecnico_id=:u)"
@@ -528,8 +536,10 @@ def resubmit_assays(db, req):
 @endpoint
 def filter_options(db, req):
     u = session(db, req)
-    require_role(u, "ADMIN", "MANAGER", "TECH")
     kind, view = req.params.get("kind"), req.params.get("view", "requests")
+    if view != "requests":
+        u = laboratory_user(u)
+    require_role(u, "ADMIN", "MANAGER", "TECH", "QUOTER")
     if kind not in ("requester", "organization") or view not in ("requests", "reception", "work", "reports"):
         raise AppError(400, "Filtro no válido.")
     where = SCOPE

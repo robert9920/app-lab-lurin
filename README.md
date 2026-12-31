@@ -1,19 +1,43 @@
-# Laboratorio Lara Consulting · esquema 15
+# Laboratorio Lara Consulting · esquema 16
 
 Aplicación de solicitudes, recepción, ensayos, informes y cotizaciones. React JavaScript, Vite y Tailwind CSS en `client`. Python 3.12 y Azure Functions HTTP en `api`. PostgreSQL como persistencia real. Interfaz en español y fechas de Lima.
 
-## Fase 1 · Etapa 1 — Solicitud del cliente
+## Comercial y aprobación de cotizaciones · esquema 16
 
-Esta entrega cubre las dos páginas de «Software - cliente.pdf». Para una base en versión 14, hacer respaldo, detener las escrituras, aplicar [SQL 13](sql/13_solicitud_cadena_custodia.sql) y actualizar API y cliente juntos. Ver [publicación](docs/deployment.md) y [pruebas](docs/verification.md). Las reglas de recepción, OT, ensayos, informes y cotizaciones siguen vigentes.
+Desde la versión 15, aplica [SQL 14](sql/14_comercial_aprobacion_cotizaciones.sql) antes de publicar. Ver [publicación](docs/deployment.md) y [pruebas](docs/verification.md). Donde una sección posterior describa un comportamiento distinto, vale esta.
 
-1. **Datos del solicitante y del servicio.** La cuenta aporta empresa, RUC, contactos, cargo, correo y teléfono. Corregirlos en una solicitud solo modifica su copia declarada. El envío requiere esos datos salvo el cargo. El número de solicitud o cadena del cliente es independiente del código SOL. La fecha de envío corresponde al despacho físico. Se exigen la referencia, la fecha, el responsable y su teléfono. El correo del responsable y el medio o guía son opcionales. Sin número o sin fecha se puede guardar un borrador.
+**Flujo.** El cliente envía → Comercial aprueba o rechaza los ensayos → Comercial emite la cotización → el cliente la aprueba → el laboratorio inicia los ensayos → se carga el informe PDF → jefatura cierra.
+
+| Acción | Quién |
+|---|---|
+| Aprobar, rechazar u observar ensayos y solicitudes | Comercial (`QUOTER`, antes «Cotizador») |
+| Cancelar una solicitud, con motivo | Su autor o Comercial |
+| Recibir, registrar OT, asignar, cancelar un ensayo, cerrar | Jefatura |
+| Editar el catálogo de ensayos | Administración y jefatura |
+
+- **Rol Comercial.** Ve todas las solicitudes enviadas y el módulo Cotizaciones. No ve borradores ni notas internas, y no entra a Inicio, Recepción ni Trabajo de laboratorio. Sin una cuenta con este rol nadie puede aprobar ensayos.
+- **Datos del solicitante.** Los seis campos se muestran en gris y salen de la cuenta y su empresa. Un dato que falte aparece como «Sin registrar» y no impide enviar. Los corrige el administrador. Las solicitudes enviadas conservan los datos con los que se enviaron.
+- **Editar solicitud.** El autor tiene siempre este botón mientras la solicitud esté abierta. Puede agregar muestras, ensayos y fotos y corregir el resto. Los ensayos aprobados no se quitan y su muestra no se elimina. Una muestra recibida conserva sus datos declarados. «Solicitar ensayos» ya no existe.
+- **Excel de la cadena.** En «Resumen y muestras», el autor, jefatura, administración y Comercial descargan con «Exportar Excel» el mismo formato que descarga el cliente. «Descargar cadena» aparece solo si el cliente adjuntó su documento.
+- **Código de solicitud.** `SOL-26-00000001`, consecutivo dentro de cada año de Lima. Los códigos anteriores se conservan. El número se asigna al guardar el borrador: si se elimina, ese número no se reutiliza.
+- **Aprobación.** En la pestaña «Cotizaciones» de su solicitud, el cliente ve las revisiones, abre el PDF y aprueba o rechaza (con motivo) la última. Comercial puede registrar la aprobación recibida por otro medio y adjuntar un PDF o una imagen como evidencia. Las cotizaciones directas no pasan por aprobación.
+- **Inicio de ensayos.** Sin cotización aprobada, el laboratorio puede recibir, registrar la OT y asignar, pero no iniciar. Los ensayos aprobados antes de la versión 16 no la necesitan. Jefatura ve solo el estado de la cotización, sin PDF ni importes.
+- **Añadir ensayos.** Una revisión con respuesta ya no se edita. «Nueva revisión» permite sumar ensayos y mantiene bloqueados los que el cliente ya aprobó, que siguen en curso. Solo salen los que jefatura canceló.
+- **Lista de Cotizaciones.** La primera columna es Solicitud. Incluye las solicitudes abiertas que aún no tienen cotización. Estado se puede filtrar: Ensayos por revisar, Por cotizar, Pendiente de aprobación, Aprobada y Rechazada.
+- **Contraseñas.** El administrador puede generar una contraseña aleatoria al crear una cuenta o al restablecerla. Es temporal: el usuario elige la suya al ingresar (15 a 128 caracteres, con mayúscula, minúscula y número, distinta de la temporal). Las cuentas existentes conservan su contraseña.
+
+## Fase 1 · Etapa 1 — Solicitud del cliente · esquema 15
+
+Esta entrega cubre las dos páginas de «Software - cliente.pdf». Para una base en versión 14, aplicar primero [SQL 13](sql/13_solicitud_cadena_custodia.sql). Las reglas de recepción, OT, ensayos, informes y cotizaciones siguen vigentes.
+
+1. **Datos del solicitante y del servicio.** La cuenta aporta empresa, RUC, contactos, cargo, correo y teléfono, sin edición en la solicitud. El número de solicitud o cadena del cliente es independiente del código SOL. La fecha de envío corresponde al despacho físico. Se exigen la referencia, la fecha, el responsable y su teléfono. El correo del responsable y el medio o guía son opcionales. Sin número o sin fecha se puede guardar un borrador.
 2. **Muestras y ensayos.** La descripción física de la muestra es independiente de las observaciones de campo. Los comentarios anteriores permanecen en observaciones. Se conservan el orden, las marcas, los totales y las muestras sin ensayos. El PDF y el Excel incluyen la declaración, despacho, fechas, procedencia, indicaciones, los dos textos y las selecciones de la matriz. Exportan el contenido del formulario y señalan los borradores. El PDF agrupa hasta ocho columnas de ensayos por bloque y muestra el total general.
 3. **Cadena y fotografías.** Adjuntar una copia firmada cuando exista una cadena en papel. El respaldo es opcional para el envío digital. Se admite un PDF de hasta 20 MiB o una imagen fija JPEG, PNG o WebP de hasta 10 MiB y 32 MP. Las fotos del material tienen su propio selector. Se puede descargar, reemplazar o retirar la copia mientras se edita la declaración. Si falla la carga, reintentar o descartar la selección. El borrador guardado conserva su identificador.
 4. **Revisar y enviar.** Comprobar contactos, procedencia, despacho, archivo, fotos, muestras y ensayos. Se permiten borradores parciales en los cuatro pasos. Antes del envío se valida en el servidor la declaración persistida y se registra la cuenta que envió, el instante y la versión. Esta constancia es interna. El envío digital no requiere un adjunto. Los datos se consultan luego en Resumen y muestras.
 
 Para clientes internos, AppControlHH aporta código y nombre del proyecto. Si existe una única procedencia completa en solicitudes enviadas por la misma cuenta para esa empresa y proyecto, se sugiere al seleccionar el proyecto con ubicación vacía. Se excluyen borradores y canceladas. Con proyectos nuevos, discrepancias o datos insuficientes se rellena manualmente. Distrito, provincia y departamento corresponden a las muestras y son editables. Ambas fechas de servicio son opcionales. Los clientes externos mantienen el flujo sin selector de proyecto.
 
-La migración conserva las solicitudes históricas. Pueden leerse sin completar los campos nuevos. Al editar la declaración o enviar se aplican los requisitos actuales. El adjunto y los contactos quedan restringidos al autor y, después del envío, a jefatura y administración. El técnico con asignaciones conserva su alcance de muestras y ensayos.
+La migración conserva las solicitudes históricas. Pueden leerse sin completar los campos nuevos. Al editar la declaración o enviar se aplican los requisitos actuales. El adjunto y los contactos quedan restringidos al autor y, después del envío, a jefatura, administración y Comercial. El técnico con asignaciones conserva su alcance de muestras y ensayos.
 
 ## Edición de la última revisión de cotización · esquema 14
 
@@ -36,7 +60,7 @@ Desde la versión 13, aplica [SQL 12](sql/12_edicion_cotizaciones.sql) antes de 
 
 **Rendimiento.** Ver [la guía de publicación](docs/deployment.md): la concurrencia HTTP de Flex se fija manualmente en 4; el proxy reutiliza conexiones y comprime; la sesión escribe el último acceso como máximo una vez por minuto.
 
-**Limpieza.** [sql/limpieza_datos_operativos.sql](sql/limpieza_datos_operativos.sql) deja solo el catálogo, las reglas de cotización y `admin@example.com`. Es destructiva y se ejecuta solo con respaldo, Functions detenida y como propietario. Los archivos se vacían aparte en Blob. [sql/limpieza_solicitudes.sql](sql/limpieza_solicitudes.sql) borra todas las solicitudes y cotizaciones con lo que depende de ellas. Conserva empresas, usuarios, catálogo, reglas e historial administrativo. Reinicia la numeración en SOL-00000001 y el correlativo de cotizaciones en 0 (la próxima será COT-26-001). La limpieza operativa también deja el correlativo en 0.
+**Limpieza.** [sql/limpieza_datos_operativos.sql](sql/limpieza_datos_operativos.sql) deja solo el catálogo, las reglas de cotización y `admin@example.com`. Es destructiva y se ejecuta solo con respaldo, Functions detenida y como propietario. Los archivos se vacían aparte en Blob. [sql/limpieza_solicitudes.sql](sql/limpieza_solicitudes.sql) borra todas las solicitudes y cotizaciones con lo que depende de ellas. Conserva empresas, usuarios, catálogo, reglas e historial administrativo. Reinicia la numeración en SOL-26-00000001 y el correlativo de cotizaciones en 0 (la próxima será COT-26-001). La limpieza operativa también deja el correlativo en 0.
 
 ## Borradores y última conexión · esquema 13
 
@@ -62,17 +86,17 @@ Jefatura puede seleccionar varios ensayos y aplicar una decisión común antes d
 
 ## Cambios y compatibilidad
 
-Producción conserva la base **lab_lc** y local **lab_lc_v3**. El esquema **13** contiene diecisiete tablas. Los nombres JSON existentes se conservan mediante `api/schema_names.py`. El proyecto es un código de texto en `solicitudes.proyecto_id`, sin FK entre bases. `empresa_id` conserva la empresa de la solicitud aunque después se cambie la empresa del autor.
+Producción conserva la base **lab_lc** y local **lab_lc_v3**. El esquema **16** contiene veinte tablas. Los nombres JSON existentes se conservan mediante `api/schema_names.py`. El proyecto es un código de texto en `solicitudes.proyecto_id`, sin FK entre bases. `empresa_id` conserva la empresa de la solicitud aunque después se cambie la empresa del autor.
 
-El acceso sigue usando contraseña Argon2id, sesiones opacas y CSRF. El administrador crea usuarios y restablece contraseñas; no se envían correos ni enlaces. Sin MFA, invitaciones ni FERNET_KEY. Fernet cifraba secretos de funciones retiradas y nunca intervino en el hash de contraseñas. No se puede recuperar una contraseña del hash.
+El acceso sigue usando contraseña Argon2id, sesiones opacas y CSRF. El administrador crea usuarios y restablece contraseñas temporales, que el usuario cambia al ingresar; no se envían correos ni enlaces. Sin MFA, invitaciones ni FERNET_KEY. Fernet cifraba secretos de funciones retiradas y nunca intervino en el hash de contraseñas. No se puede recuperar una contraseña del hash.
 
 ## Cotizaciones
 
-1. En Administración, concede **Cotizador** (`QUOTER`) a quienes usarán el módulo. ADMIN y MANAGER no tienen acceso comercial por sí solos. Configura el cargo de cada usuario y el RUC en la empresa si quieres precargar estos datos.
+1. En Administración, concede **Comercial** (`QUOTER`) a quienes usarán el módulo. ADMIN y MANAGER no tienen acceso comercial por sí solos. Configura el cargo de cada usuario y el RUC en la empresa si quieres precargar estos datos.
 2. En **Cotizaciones → Reglas**, revisa el prefijo y el último correlativo. La emisión no requiere ninguna confirmación previa. Los valores iniciales son `COT-26-` y `104`; con `0`, la próxima cotización será `COT-26-001`. Las reglas son compartidas y quedan auditadas. El último correlativo puede bajar, pero no por debajo del mayor número ya emitido con ese prefijo, para no repetir códigos.
 3. En **Nueva cotización**, selecciona una solicitud abierta con ensayos aprobados o inicia una directa. Para una vinculada, selecciona los ensayos por muestra y añade servicios si corresponde. Las directas permiten partidas del tarifario y tercerización EXT con costo de proveedor, método, descripción, plazo y cantidad, todos opcionales. Sin costo, el precio es 0. La cantidad admite 0 o vacía; en ese caso el importe es 0 y el PDF deja la cantidad en blanco. El costo, margen, precio piso y motivo interno no aparecen en el PDF.
 4. Completa cliente, fecha, muestras, masa mínima y plazo. **Calcular** muestra el resultado en USD con IGV, vigencia, masas de referencia y sugerencias de preparación/eliminación. El plazo máximo de las partidas más los días por muestra adicional se redondea hacia arriba. Puedes ajustar el plazo declarado. Las excepciones de descuento o precio piso requieren confirmación y motivo.
-5. **Emitir PDF** guarda la revisión y abre el historial compartido. Descarga el documento para enviarlo por el canal habitual. Las revisiones mantienen el número de la serie y guardan todos los valores de emisión y su PDF privado. La última revisión puede editarse desde el historial; su PDF se reemplaza (ver «Edición de la última revisión de cotización»). Cambiar precios o reglas solo afecta futuras emisiones. El módulo es independiente de aprobación técnica, recepción, ejecución y cierre.
+5. **Emitir PDF** guarda la revisión y abre el historial compartido. Descarga el documento para enviarlo por el canal habitual. Las revisiones mantienen el número de la serie y guardan todos los valores de emisión y su PDF privado. La última revisión puede editarse desde el historial; su PDF se reemplaza (ver «Edición de la última revisión de cotización»). Cambiar precios o reglas solo afecta futuras emisiones. La aprobación del cliente habilita el inicio de los ensayos incluidos.
 
 El PDF reutiliza el diseño exportado de Word en `api/data/quote-template.pdf` y repite el encabezado de las tablas si las partidas pasan a otra página. La base distribuida carece de marcadores y datos bancarios. Functions rellena la tabla de pago desde el ajuste privado `QUOTE_BANK_ACCOUNTS_JSON`. El formato de la variable y los pasos de publicación están en [deployment.md](docs/deployment.md).
 
@@ -92,7 +116,7 @@ La API devuelve `429` con `Retry-After` expresado en segundos. Los contadores de
 
 ### Actualizar el esquema de 9 a 10
 
-Respalda base y archivos privados. Con la API detenida y la base en versión **9**, ejecuta solo [SQL 08](sql/08_cotizaciones.sql) como propietario. La migración conserva registros y correlativos. Verifica versión **10**, configura las cuentas bancarias en el backend y publica **api** y **client** desde VS Code. Para instalaciones nuevas, SQL01 instala directamente el esquema 13. No volver a ejecutar SQL06, que reinicia datos operativos. [Guía de publicación](docs/deployment.md)
+Respalda base y archivos privados. Con la API detenida y la base en versión **9**, ejecuta solo [SQL 08](sql/08_cotizaciones.sql) como propietario. La migración conserva registros y correlativos. Verifica versión **10**, configura las cuentas bancarias en el backend y publica **api** y **client** desde VS Code. Para instalaciones nuevas, SQL01 instala directamente el esquema 16. No volver a ejecutar SQL06, que reinicia datos operativos. [Guía de publicación](docs/deployment.md)
 
 ## Antecedente: actualizar esquema 8 a 9
 
@@ -125,13 +149,13 @@ La actualización **conserva todos los datos y correlativos**. Azure sigue usand
 5. Publicar **api** y **client** coordinadamente; conservar variables, origen, proxy, TLS, identidad Blob y comandos de inicio. **No se necesitan nuevas variables ni servicios Azure.** No mezclar paquetes anteriores con esquema 8. No ejecutar SQL01, demo ni SQL06 otra vez sobre esta instalación.
 6. Comprobar login conservado, precios, nueva solicitud sin título, coordenadas por muestra, selección de ensayos, aprobación, recepción e informe. Para revertir, restaurar conjuntamente base y paquetes anteriores.
 
-`python manage.py migrate` instala una base vacía o reconoce el esquema 15. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
+`python manage.py migrate` instala una base vacía o reconoce el esquema 16. Las actualizaciones de una base anterior se ejecutan explícitamente. Los PDF físicos del reinicio histórico permanecen privados en Blob/carpeta local. Después de validar el respaldo, se pueden eliminar por separado únicamente las claves exportadas y que ya no estén referenciadas. La política de retención/versionado de Blob puede conservar versiones eliminadas.
 
 ## Catálogo y estimaciones económicas
 
 SQL02 (base vacía) y SQL06 incorporan los **58 nombres y precios de ID_Ensayos**, hoja del Excel original `Referencia/Ensayos_Laboratorio_Lurin.xlsx`, filas A2:B59. Excluyen Trabajo de Campo y Trabajo de Oficina, sin precio. Códigos LC-001 a LC-058 en el orden del Excel; método inicial «Por confirmar con laboratorio», todos activos. Las categorías organizan las familias de ensayos y son editables. No se modifica el archivo de referencia.
 
-ADMIN crea/edita por UUID código, nombre, método, categoría, precio y disponibilidad. Cambiar código mantiene la identidad; códigos duplicados devuelven conflicto. Precio obligatorio, positivo, finito, máximo dos decimales, en **USD**. Catálogo muestra Precio; los encabezados de Usuarios/Empresas/Catálogo son Permisos/Tipo Empresa/Categoría. Filtros por nombre y estado en las tres pestañas; Usuarios añade empresa/rol y Catálogo categoría. Selectores buscables, roles OR, otros filtros AND; se conservan en URL y Borrar filtros está centrado.
+ADMIN y MANAGER crean/editan por UUID código, nombre, método, categoría, precio y disponibilidad. Cambiar código mantiene la identidad; códigos duplicados devuelven conflicto. Precio obligatorio, positivo, finito, máximo dos decimales, en **USD**. Catálogo muestra Precio; los encabezados de Usuarios/Empresas/Catálogo son Permisos/Tipo Empresa/Categoría. Filtros por nombre y estado en las tres pestañas; Usuarios añade empresa/rol y Catálogo categoría. Selectores buscables, roles OR, otros filtros AND; se conservan en URL y Borrar filtros está centrado.
 
 Solo ADMIN/MANAGER reciben `price` en GET /catalog y `economics` en GET /dashboard. TECH conserva su dashboard operativo; CLIENT no recibe importes. Las estimaciones se agregan en PostgreSQL sobre todos los registros, sin límite de página. No representan cobros, pagos ni utilidad neta:
 
@@ -151,7 +175,7 @@ Requisitos: Anaconda/Miniconda, PostgreSQL en ejecución, Python 3.12, Node.js 2
 
 ### Base vacía
 
-En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 15. **No ejecutar 05–13 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
+En pgAdmin conectado a `postgres`, ejecutar `sql/00_create_database_local.sql` fuera de transacción. Cambiar a `lab_lc_v3` y ejecutar en orden `01_schema.sql`, `02_catalog.sql` y, solo para demostración, `03_demo.sql`. 01 instala directamente esquema 16. **No ejecutar 05–14 después de 01**: son actualizaciones para bases anteriores, y 06 reinicia datos. `04_runtime_permissions.sql` concede permisos a una cuenta PostgreSQL limitada opcional, distinta de los roles de usuarios del portal; quien utilice una cuenta existente debe revisar sus permisos. En Azure, el SQL 00 oficial crea `lab_lc`.
 
 ### Ventana 1: backend
 
@@ -187,7 +211,7 @@ python manage.py bootstrap
 func start
 ```
 
-`migrate` instala una base vacía o reconoce el esquema 15. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
+`migrate` instala una base vacía o reconoce el esquema 16. Una base anterior debe actualizarse explícitamente según su versión, con respaldo y la aplicación detenida. `bootstrap` inicializa el administrador sin contraseña incorporada. Para datos ficticios: `python manage.py demo`, después `python manage.py password --email admin@example.com` y repetir para las cuentas a usar. `demo` rechaza lab_lc para proteger producción; si se desea una prueba pública con SQL ficticio, cargarlo manualmente y establecer contraseñas desde una ventana privada. Nunca cargar demostración sobre datos reales.
 
 ### Ventana 2: frontend
 
@@ -231,21 +255,21 @@ No ejecutar estos GRANT sin sustituir la cuenta real. También puede utilizarse 
 ## Solicitudes y trabajo del laboratorio
 
 - **Datos generales:** proyecto solo para la empresa interna; distrito, provincia y departamento obligatorios. Fecha objetivo entrega resultados, fecha estimada arribo muestra e indicaciones opcionales. No existe nombre/título de solicitud; se identifica mediante su código. Las coordenadas se declaran por muestra, ambas opcionales e independientes. No se asume zona UTM ni sistema geodésico a partir de estos números.
-- **Matriz de muestras:** una fila por muestra, hasta 200. Calicata/sondaje, profundidades, coordenadas, descripción y observaciones de campo opcionales; Muestra y Tipo de muestra obligatorios. Recipientes: entero positivo o desconocido; peso: kg positivo, máximo un decimal o desconocido. Añadir ensayo abre un selector por nombre/código/método y categoría, con métodos visibles, solo ensayos activos y selección múltiple. Se reutiliza en Solicitar ensayos y para varias muestras; las selecciones revisadas siguen protegidas. Máximo 40 ensayos por muestra. Cada columna de ensayo muestra el nombre en horizontal y el método debajo, si lo tiene. El valor inicial del catálogo «Por confirmar con laboratorio» se trata como método sin definir: no se muestra en la matriz ni en las exportaciones. El ancho de cada columna se ajusta arrastrando el borde derecho de su cabecera, o con las flechas izquierda/derecha cuando el borde tiene el foco. El doble clic restablece el ancho. Las columnas fijas (Fila, Calicata/sondaje y Muestra) se recolocan según los anchos elegidos. Los anchos solo duran mientras la página sigue abierta y no se guardan. Tiene dos botones pequeños: «Asignar a todas» y «Quitar columna», que retira el ensayo de todas las muestras y no está disponible si ya hay una revisión. Se conserva la duplicación de filas y se retiró el pegado desde Excel. «Exportar PDF» y «Exportar Excel» descargan la tabla tal como está en pantalla, aunque no esté guardada, mediante `POST /sample-matrix/{pdf|xlsx}` (solo CLIENT). El servidor genera el PDF con ReportLab y el .xlsx con la biblioteca estándar de Python.
+- **Matriz de muestras:** una fila por muestra, hasta 200. Calicata/sondaje, profundidades, coordenadas, descripción y observaciones de campo opcionales; Muestra y Tipo de muestra obligatorios. Recipientes: entero positivo o desconocido; peso: kg positivo, máximo un decimal o desconocido. Añadir ensayo abre un selector por nombre/código/método y categoría, con métodos visibles, solo ensayos activos y selección múltiple. Las selecciones aprobadas siguen protegidas. Máximo 40 ensayos por muestra. Cada columna de ensayo muestra el nombre en horizontal y el método debajo, si lo tiene. El valor inicial del catálogo «Por confirmar con laboratorio» se trata como método sin definir: no se muestra en la matriz ni en las exportaciones. El ancho de cada columna se ajusta arrastrando el borde derecho de su cabecera, o con las flechas izquierda/derecha cuando el borde tiene el foco. El doble clic restablece el ancho. Las columnas fijas (Fila, Calicata/sondaje y Muestra) se recolocan según los anchos elegidos. Los anchos solo duran mientras la página sigue abierta y no se guardan. Tiene dos botones pequeños: «Asignar a todas» y «Quitar columna», que retira el ensayo de todas las muestras y no está disponible si ya hay una revisión. Se conserva la duplicación de filas y se retiró el pegado desde Excel. «Exportar PDF» y «Exportar Excel» descargan la tabla tal como está en pantalla, aunque no esté guardada, mediante `POST /sample-matrix/{pdf|xlsx}` (solo CLIENT). El servidor genera el PDF con ReportLab y el .xlsx con la biblioteca estándar de Python.
 - **Envío:** se admiten muestras sin ensayos. La etapa interna es WAITING_ASSAYS si alguna muestra carece de ensayos o SUBMITTED cuando todas los tienen. Estas etapas controlan envío, privacidad y recepción; no son el Estado Solicitud visible. Los conteos muestran por separado revisiones pendientes y muestras sin ensayos.
-- **Edición antes de aprobar:** el autor CLIENT puede editar antes de aprobación, también después de enviar. Desde el envío, el proyecto no cambia. Una muestra recibida conserva su identidad y datos declarados: no se elimina ni se modifica; se pueden incorporar ensayos después. Cambios concurrentes devuelven conflicto para recargar antes de reintentar.
+- **Edición:** el autor CLIENT puede editar mientras la solicitud esté abierta, también después de enviar y de aprobar. Desde el envío, el proyecto no cambia. Una muestra recibida conserva su identidad y datos declarados: no se elimina ni se modifica; se pueden incorporar ensayos y fotos. Cambios concurrentes devuelven conflicto para recargar antes de reintentar.
 - **Recepción:** jefatura recibe solicitudes enviadas, incluso pendientes de ensayos. TECH recibe solo muestras asignadas de solicitudes aprobadas. Recipientes y peso recibidos son datos independientes de los declarados; fecha/hora y transporte se aplican al grupo seleccionado. Recepciones parciales y correcciones mantienen historial y motivo.
 - **OT:** botón Generar OT en Recepción, exclusivo jefatura; código manual normalizado. Requiere al menos una muestra recibida, aunque esté observada/dañada/insuficiente y falten otras. No habilita por sí sola material no conforme. Cambiar una OT exige motivo. Un único texto por solicitud; no se crea tabla de órdenes.
-- **Revisión individual:** «Revisar ensayos» permite aprobar o rechazar cada ensayo pendiente, guardar decisiones distintas juntas o revisar uno solo. Rechazar exige motivo; los no seleccionados continúan pendientes. La primera aprobación lleva la solicitud a APPROVED. Si todos se rechazan, sin ninguno aprobado ni pendiente, queda OBSERVED. Los nuevos y los rechazados no pueden asignarse ni ejecutarse; el trabajo aprobado continúa. Revisión y ejecución son campos distintos; asignación sigue derivándose de tecnico_id.
+- **Revisión individual:** «Revisar ensayos», exclusivo de Comercial, permite aprobar o rechazar cada ensayo pendiente, guardar decisiones distintas juntas o revisar uno solo. Rechazar exige motivo; los no seleccionados continúan pendientes. La primera aprobación lleva la solicitud a APPROVED. Si todos se rechazan, sin ninguno aprobado ni pendiente, queda OBSERVED. Los nuevos y los rechazados no pueden asignarse ni ejecutarse; el trabajo aprobado continúa. Revisión y ejecución son campos distintos; asignación sigue derivándose de tecnico_id.
 - **Estados:** pendiente ámbar, ejecución azul, observado rojo, completado verde, cancelado gris. Responsable/jefatura pueden observar/completar solamente después de iniciar. Solo jefatura cancela o retoma con motivo; retomar conserva la fecha inicial. La selección masiva muestra solo acciones válidas para todos y es atómica.
 - **Informes:** PDF privado, máximo 20 MiB/500 páginas, sin cifrado ni contenido activo. Técnicos/jefatura cargan en solicitudes aprobadas; disponibilidad inmediata para usuarios autorizados. Cada carga conserva un archivo y versión. Las comprobaciones técnicas no son un escáner antimalware. Cierre separado de jefatura: al menos un ensayo aprobado completado, todas las muestras con ensayos definidos, ensayos aceptados resueltos, sin decisiones pendientes e informe disponible. Los rechazos resueltos no bloquean por sí solos el cierre.
 - **Actas y etiquetas:** bajo demanda, sin almacenamiento histórico adicional. Etiquetas A4, 95×68 mm, 2×4, separación 4 mm; tamaño real/100 %, ocho por página. Código recepción compartible y código laboratorio único; ambos manuales obligatorios al recibir. Se conservan cliente, código proyecto, muestra, punto y profundidad; sin UR; la esquina inferior izquierda muestra OT: codigo_ot o OT: — si aún no existe.
 
-### Solicitar y revisar ensayos
+### Revisar ensayos
 
-El autor usa «Solicitar ensayos» después de aprobar, mientras la solicitud no esté cancelada ni cerrada. `PUT /requests/{rid}/assays` recibe `version` y `samples: [{sample_id, assay_ids}]` para cambiar selecciones pendientes sobre las muestras existentes. No modifica la cabecera, las muestras ni ensayos ya revisados (aprobados o rechazados).
+El autor agrega o cambia ensayos con «Editar solicitud». `PUT /requests/{rid}/assays` se conserva para páginas abiertas durante la publicación.
 
-Solo MANAGER puede usar `POST /requests/{rid}/assays/review` con `version` y `decisions: [{task_id, decision, reason}]`. `decision` admite APPROVED o REJECTED; cada rechazo requiere motivo. Se validan pertenencia, duplicados, revisión pendiente, permisos y versión antes de guardar el conjunto en una única transacción. La antigua acción global `approve` devuelve 409 e indica que se debe seleccionar cada ensayo. ADMIN necesita el rol adicional MANAGER para revisar.
+Solo QUOTER puede usar `POST /requests/{rid}/assays/review` con `version` y `decisions: [{task_id, decision, reason}]`. `decision` admite APPROVED o REJECTED; cada rechazo requiere motivo. Se validan pertenencia, duplicados, revisión pendiente, permisos y versión antes de guardar el conjunto en una única transacción. La antigua acción global `approve` devuelve 409 e indica que se debe seleccionar cada ensayo. ADMIN y MANAGER necesitan el rol adicional Comercial para revisar.
 
 El autor CLIENT ve decisión y motivo, también en el historial, con responsable y fecha. «Volver a solicitar» usa `POST /requests/{rid}/assays/resubmit` con `version` y `task_ids`. Reutiliza los mismos registros rechazados, conserva auditoría y vuelve su revisión a PENDING. Una solicitud OBSERVED vuelve a WAITING_ASSAYS si tiene muestras sin ensayos o a SUBMITTED en caso contrario. Cada reenvío requiere otra decisión; una solicitud con trabajo aprobado conserva APPROVED.
 
@@ -275,7 +299,7 @@ La cabecera muestra el nombre completo registrado y la empresa debajo, sin etiqu
 
 ### Cancelar y cerrar solicitudes
 
-El autor CLIENT o MANAGER puede enviar `POST /requests/{rid}/actions` con `{version, action: "cancel", reason}`. El motivo es obligatorio. Se bloquea la solicitud y se cancela en una transacción todo ensayo abierto no rechazado; se conservan completados, rechazos, responsables, fechas, informes e historial. ADMIN sin MANAGER y TECH no pueden cancelar solicitudes. DRAFT permanece exclusivo de su autor, incluso cancelado. No hay reapertura.
+El autor CLIENT o Comercial (QUOTER) puede enviar `POST /requests/{rid}/actions` con `{version, action: "cancel", reason}`. El motivo es obligatorio. Se bloquea la solicitud y se cancela en una transacción todo ensayo abierto no rechazado; se conservan completados, rechazos, responsables, fechas, informes e historial. Los demás roles no pueden cancelar solicitudes. DRAFT permanece exclusivo de su autor, incluso cancelado. No hay reapertura.
 
 Cancelar impide edición, recepción, revisión, reenvío, OT, carga de nuevos PDF, comentarios y ejecución; no impide consulta autorizada ni descargas o impresión. La solicitud sale de recepción y carga operativa. La antigua acción global reject devuelve409 para indicar Cancelar solicitud o revisión individual; el rechazo de un ensayo no cancela la solicitud.
 
@@ -289,7 +313,8 @@ Antecedente de migración: SQL 6→7 añade únicamente `estado_general` (text, 
 |---|---|
 | CLIENT | Redacta, consulta y descarga exclusivamente sus solicitudes; empresa interna selecciona catálogo y externa usa EXTERNO. |
 | TECH | Solicitudes con ensayos asignados, solo sus muestras/ensayos, informes de esas solicitudes; dashboard personal. |
-| MANAGER | Consulta global excepto borradores ajenos; recepción, aprobación, OT y operaciones de laboratorio. |
+| MANAGER | Consulta global excepto borradores ajenos; recepción, OT, operaciones de laboratorio, cierre y catálogo. Estado de la cotización sin importes. |
+| QUOTER (Comercial) | Solicitudes enviadas en consulta, revisión de ensayos, cancelación con motivo, cotizaciones y registro de la aprobación del cliente. |
 | ADMIN | Usuarios, contraseñas, empresas, catálogo y consulta/dashboard global excepto borradores ajenos; operar requiere rol adicional. |
 
 Los roles son acumulables: CLIENT adicional permite redactar y leer sus solicitudes, sin ampliar operaciones de TECH sobre muestras ajenas. Los borradores pertenecen exclusivamente al autor. No existe asignación por proyecto; seleccionar un código de proyecto no concede acceso a solicitudes de otra persona. Consultas, descargas y operaciones validan permisos en el servidor en cada petición. Empresa de usuario y de solicitud son entidades distintas; cambiar la cuenta no cambia registros históricos.
@@ -321,7 +346,7 @@ npm test
 npm run build
 ```
 
-Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 15, por ejemplo lab_lc_v15_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
+Las pruebas PostgreSQL requieren TEST_DATABASE_URL apuntando exclusivamente a una base ficticia admitida con esquema 16, por ejemplo lab_lc_v16_unit_test. E2E usa LAB_E2E_URL y LAB_E2E_PASSWORD privados y cuentas ficticias. No usar bases reales. Resultados y limitaciones: [docs/verification.md](docs/verification.md). Contrato: [docs/openapi.json](docs/openapi.json). ERD: [Mermaid](docs/database.mmd) y [SVG](docs/database.svg). Publicación y actualización de Azure: [docs/deployment.md](docs/deployment.md).
 
 `scripts/verify_schema9.py` verifica instalación limpia y migración8→9 sin pérdida de registros usando únicamente lab_lc_v9_clean_test y lab_lc_v9_migration_test, vacías y locales. Configurar TEST_CLEAN_DATABASE_URL y TEST_MIGRATION_DATABASE_URL privados. Comprueba columnas, todos los registros, correlativos, versión y triggers, y rechaza repetir la migración.
 
@@ -343,7 +368,7 @@ Todos los tamaños de la web están en **client/src/styles.css**. Al principio, 
 | Títulos de tarjetas / ui.jsx, detalles y formularios | `h2`, `.card-title h2`; variable según inventario |
 | Campos y botones / Field, Button, SearchSelect | `.field`, `.btn`, `.search-select`, `.select-popover`; controles 14 px |
 | Tablas / Dashboard, WorkPanel, ReportsPage, RequestDetail, Admin | `th`, `td`, `.table-scroll`, `.table-link`; encabezados 14 px |
-| Matriz / RequestForm y AssaysEditor | `.sample-matrix`, `.assay-edit-matrix`; encabezados 14 px, datos según control |
+| Matriz / RequestForm | `.sample-matrix`; encabezados 14 px, datos según control |
 | Estados / Badge, RequestBadges | `.badge`, `.status-stack` |
 | Navegación y usuario / App.jsx | `.workspace-nav a`, `.user-block`, reglas móvil |
 | LABORATORIO LURÍN / App.jsx | `.portal-header .brand span` → `--text-brand` (11 px) |
@@ -443,20 +468,22 @@ Escala central: --text-brand = 11px; --text-tiny = 12px; --text-small = 13px; --
 | `.portal-header .user-block b` | `@media (max-width: 600px)` | `--text-small` | 13px | [2235](client/src/styles.css#L2235) |
 | `.portal-header .user-block small` | `@media (max-width: 600px)` | `--text-tiny` | 12px | [2238](client/src/styles.css#L2238) |
 | `.steps button` | `@media (max-width: 600px)` | `--text-small` | 13px | [2252](client/src/styles.css#L2252) |
-| `.portal-header .brand span` | General | `--text-brand` | 11px | [2292](client/src/styles.css#L2292) |
-| `.workspace footer` | General | `--text-tiny` | 12px | [2295](client/src/styles.css#L2295) |
-| `.table-scroll thead th` | General | `--text-control` | 14px | [2340](client/src/styles.css#L2340) |
-| `.external-service` | General | `--text-small` | 13px | [2399](client/src/styles.css#L2399) |
-| `.loading-state` | General | `--text-control` | 14px | [2458](client/src/styles.css#L2458) |
-| `.select-clear` | General | `--text-heading` | 20px | [2491](client/src/styles.css#L2491) |
-| `.select-popover [role="option"]` | General | `--text-control` | 14px | [2511](client/src/styles.css#L2511) |
-| `.select-popover p` | General | `--text-small` | 13px | [2527](client/src/styles.css#L2527) |
-| `.work-hint` | General | `--text-small` | 13px | [2642](client/src/styles.css#L2642) |
-| `.numeric-buttons button` | General | `--text-control` | 14px | [2718](client/src/styles.css#L2718) |
-| `.economic-stats .stat-card strong` | General | `--text-title` | 32px | [3108](client/src/styles.css#L3108) |
-| `.income-months strong` | General | `--text-small` | 13px | [3120](client/src/styles.css#L3120) |
-| `.photo-sample dt` | General | `--text-small` | 13px | [3236](client/src/styles.css#L3236) |
-| `.sample-toolbar` | General | `--text-control` | 14px | [3311](client/src/styles.css#L3311) |
+| `.portal-header .brand span` | General | `--text-brand` | 11px | [2294](client/src/styles.css#L2294) |
+| `.workspace footer` | General | `--text-tiny` | 12px | [2297](client/src/styles.css#L2297) |
+| `.table-scroll thead th` | General | `--text-control` | 14px | [2342](client/src/styles.css#L2342) |
+| `.external-service` | General | `--text-small` | 13px | [2401](client/src/styles.css#L2401) |
+| `.loading-state` | General | `--text-control` | 14px | [2460](client/src/styles.css#L2460) |
+| `.select-clear` | General | `--text-heading` | 20px | [2493](client/src/styles.css#L2493) |
+| `.select-popover [role="option"]` | General | `--text-control` | 14px | [2513](client/src/styles.css#L2513) |
+| `.select-popover p` | General | `--text-small` | 13px | [2529](client/src/styles.css#L2529) |
+| `.work-hint` | General | `--text-small` | 13px | [2622](client/src/styles.css#L2622) |
+| `.numeric-buttons button` | General | `--text-control` | 14px | [2698](client/src/styles.css#L2698) |
+| `.economic-stats .stat-card strong` | General | `--text-title` | 32px | [3088](client/src/styles.css#L3088) |
+| `.income-months strong` | General | `--text-small` | 13px | [3100](client/src/styles.css#L3100) |
+| `.photo-sample dt` | General | `--text-small` | 13px | [3216](client/src/styles.css#L3216) |
+| `.sample-toolbar` | General | `--text-control` | 14px | [3291](client/src/styles.css#L3291) |
+| `.quote-flag` | General | `--text-small` | 13px | [3392](client/src/styles.css#L3392) |
+| `.password-rules li` | General | `--text-control` | 14px | [3420](client/src/styles.css#L3420) |
 
 Regenerar este inventario después de cambiar CSS: `node scripts/export_typography.mjs` (requiere las dependencias instaladas de client). Las fuentes del PDF son independientes: `api/services/documents.py`, función `render_labels`; no se cambian con el CSS web.
 <!-- TYPOGRAPHY:END -->
@@ -494,6 +521,7 @@ Identidad, contacto, empresa y roles de acceso; no existen asignaciones a proyec
 | `activo` | `boolean` | Sí | `true` | — | Registro habilitado. En usuarios, false impide el acceso. |
 | `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de creación, almacenado con zona horaria. |
 | `cargo` | `text` | No | `NULL` | — | Cargo opcional del usuario para completar la cabecera de cotizaciones vinculadas. |
+| `cambiar_contrasena` | `boolean` | Sí | `false` | — | true mientras la contraseña sea la temporal que asignó el administrador. Solo permite elegir una propia. |
 
 ### catalogo_ensayos
 
@@ -521,7 +549,7 @@ Solicitud del autor; empresa conservada y código externo de proyecto sin FK ent
 | Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
 |---|---|---|---|---|---|
 | `id` | `uuid` | Sí | `gen_random_uuid()` | PK | Identificador interno del registro; no acredita acceso. |
-| `codigo` | `text` | Sí | `('SOL-'::text || lpad((nextval('numero_solicitud'::regclass))::text, 8, '0'::text))` | — | Correlativo visible SOL-00000001 generado por numero_solicitud. Los saltos de secuencia son normales. |
+| `codigo` | `text` | Sí | `siguiente_codigo_solicitud()` | — | Correlativo visible SOL-26-00000001, consecutivo dentro de cada año de Lima. Los códigos anteriores a la versión 16 se conservan. |
 | `proyecto_id` | `text` | No | `NULL` | — | Código AppControlHH o EXTERNO; NULL solo para borrador interno aún sin proyecto. Obligatorio al enviar una solicitud interna. Sin FK. |
 | `empresa_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | empresas.id | Empresa conservada al crear la solicitud, independiente de cambios posteriores en el usuario. FK empresas.id. |
 | `creado_por` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Usuario que creó la solicitud. |
@@ -601,6 +629,8 @@ Una fila por pareja muestra–tipo de ensayo. Es la unidad contada en el dashboa
 | `iniciado_en` | `timestamptz` | No | `NULL` | — | Primer inicio real; se conserva al retomar un ensayo observado. |
 | `completado_en` | `timestamptz` | No | `NULL` | — | Instante de finalización real. |
 | `observaciones` | `text` | Sí | `''::text` | — | Último motivo o nota operativa. La API proyecta solo motivos de observar/cancelar al cliente desde actividad; otras notas internas siguen restringidas. |
+| `revision_aprobada_id` | `uuid` | No | `NULL` | revisiones_cotizacion.id | Revisión de cotización que el cliente aprobó con este ensayo. Habilita su inicio. |
+| `cotizacion_exenta` | `boolean` | Sí | `false` | — | true solo en ensayos aprobados antes de la versión 16, que se inician sin cotización. |
 
 ### informes
 
@@ -657,11 +687,11 @@ Contador compartido entre instancias para los intentos de acceso.
 
 ### migraciones_esquema
 
-Versiones instaladas, independientes del nombre de la base. El esquema actual es 10.
+Versiones instaladas, independientes del nombre de la base. El esquema actual es 16.
 
 | Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
 |---|---|---|---|---|---|
-| `version` | `integer` | Sí | `Sin valor; debe suministrarse` | PK | Versión instalada, PK. Instalación limpia: 11. Las migraciones conservan también las versiones previas. |
+| `version` | `integer` | Sí | `Sin valor; debe suministrarse` | PK | Versión instalada, PK. Instalación limpia: 16. Las migraciones conservan también las versiones previas. |
 | `aplicado_en` | `timestamptz` | Sí | `now()` | — | Instante de instalación de la versión del esquema. |
 
 ### reglas_cotizacion
@@ -769,5 +799,30 @@ Respaldo opcional de la cadena declarada, separado de las fotos del material.
 | `formato` | `text` | Sí | `Sin valor; debe suministrarse` | — | Tipo validado del archivo (PDF, JPEG, PNG o WebP). |
 | `autor_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Cuenta autenticada que adjuntó el archivo. |
 | `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de carga de la copia actual. |
+
+### numeracion_solicitudes
+
+Último número de solicitud usado en cada año. siguiente_codigo_solicitud lo incrementa.
+
+| Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
+|---|---|---|---|---|---|
+| `anio` | `integer` | Sí | `Sin valor; debe suministrarse` | PK | Año en America/Lima. |
+| `ultimo` | `bigint` | Sí | `Sin valor; debe suministrarse` | — | Último número asignado en ese año. El siguiente año empieza en 1. |
+
+### decisiones_cotizacion
+
+Respuesta del cliente a una revisión vinculada a una solicitud. Una por revisión, inmutable.
+
+| Campo | Tipo | Obligatorio (NOT NULL) | Valor predeterminado SQL | Relación / clave | Función |
+|---|---|---|---|---|---|
+| `revision_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | PK; revisiones_cotizacion.id | Revisión decidida. Desde ese momento ya no se puede editar. |
+| `decision` | `text` | Sí | `Sin valor; debe suministrarse` | — | APPROVED o REJECTED. |
+| `origen` | `text` | Sí | `Sin valor; debe suministrarse` | — | CLIENT si decidió el autor de la solicitud. COMMERCIAL si Comercial registró su aprobación con evidencia. |
+| `motivo` | `text` | Sí | `''::text` | — | Motivo indicado por el cliente. Obligatorio al rechazar. |
+| `autor_id` | `uuid` | Sí | `Sin valor; debe suministrarse` | usuarios.id | Cuenta autenticada que registró la decisión. |
+| `clave_evidencia` | `text` | No | `NULL` | — | Clave privada del archivo de evidencia. Obligatoria si el origen es COMMERCIAL. No se devuelve al navegador. |
+| `formato_evidencia` | `text` | No | `NULL` | — | Tipo validado de la evidencia (PDF, JPEG, PNG o WebP). |
+| `sha256_evidencia` | `text` | No | `NULL` | — | Huella para comprobar la evidencia al descargarla. |
+| `creado_en` | `timestamptz` | Sí | `now()` | — | Instante de la decisión. |
 
 <!-- END FIELD DICTIONARY -->

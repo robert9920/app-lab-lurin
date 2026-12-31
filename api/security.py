@@ -55,6 +55,7 @@ def public_user(user):
             "job_title",
             "phone",
             "is_internal",
+            "must_change_password",
         )
     }
 
@@ -65,11 +66,17 @@ def require_role(user, *roles):
 
 
 def is_staff(user):
+    """Laboratory staff, who may read internal notes. The commercial role is not part of it."""
     return bool(set(user["roles"]).intersection({"ADMIN", "MANAGER", "TECH"}))
 
 
 def global_reader(user):
-    return bool(set(user["roles"]).intersection({"ADMIN", "MANAGER"}))
+    return bool(set(user["roles"]).intersection({"ADMIN", "MANAGER", "QUOTER"}))
+
+
+def laboratory_user(user):
+    """Laboratory screens ignore the commercial role, so it never widens a technician's own scope."""
+    return {**user, "roles": [role for role in user["roles"] if role != "QUOTER"]}
 
 
 def technical_only(user):
@@ -110,7 +117,7 @@ def laboratory_access(db, user, rid, version=None):
     return request
 
 
-def session(db, req, *, track_activity=True):
+def session(db, req, *, track_activity=True, allow_temporary=False):
     token = token_from(req)
     user = one(
         db,
@@ -126,6 +133,8 @@ def session(db, req, *, track_activity=True):
         if not hmac.compare_digest(req.headers.get("x-csrf-token", ""), csrf_for(token)):
             raise AppError(403, "Protección CSRF: recarga la página.")
     rate_limit(f"api:{user['id']}", maximum=120, minutes=1)
+    if user["must_change_password"] and not allow_temporary:
+        raise AppError(403, "Elige tu propia contraseña para continuar.")
     # Renewal needs minute precision only: skip the row write while the last mark is recent.
     if (now - user["last_seen"]).total_seconds() >= 60:
         execute(
@@ -146,7 +155,7 @@ def request_access(db, user, rid, version=None, allow_closed=False):
     if not request:
         raise AppError(404, "Solicitud no encontrada.")
     if version is not None:
-        require_role(user, "CLIENT", "MANAGER", "TECH")
+        require_role(user, "CLIENT", "MANAGER", "TECH", "QUOTER")
     access_user = (
         {**user, "roles": [r for r in user["roles"] if r != "ADMIN"]} if version is not None else user
     )

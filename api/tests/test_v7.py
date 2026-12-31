@@ -40,7 +40,7 @@ def test_partial_counts_filters_and_virtual_rows(db, users):
             assert item["id"] is None and item["row_kind"] == "sample_without_assays"
     w.review_assays(
         db,
-        users["jefe"],
+        users["comercial"],
         rid,
         AssaysReview(
             version=r["version"], decisions=[{"task_id": r["tasks"][0]["id"], "decision": "APPROVED"}]
@@ -57,7 +57,7 @@ def test_exclusive_categories_and_mixed_decisions(db, users):
     first, second = r["tasks"]
     w.review_assays(
         db,
-        users["jefe"],
+        users["comercial"],
         rid,
         AssaysReview(
             version=r["version"],
@@ -87,7 +87,7 @@ def test_exclusive_categories_and_mixed_decisions(db, users):
 
 def test_cancel_permissions_reason_concurrency_and_privacy(db, users):
     rid, r = submitted(db, users)
-    for user in ({**users["admin"], "roles": ["ADMIN"]}, users["externo"], users["tecnico"]):
+    for user in (users["admin"], users["jefe"], users["externo"], users["tecnico"]):
         with pytest.raises(AppError):
             w.action(db, user, rid, Action(version=r["version"], action="cancel", reason="No autorizado"))
     for payload in (
@@ -143,7 +143,10 @@ def test_cancel_preserves_results_rejections_reports_and_running_dates(db, users
         u=users["jefe"]["id"],
     )
     w.action(
-        db, users["jefe"], rid, Action(version=r["version"], action="cancel", reason="Parada del servicio")
+        db,
+        users["comercial"],
+        rid,
+        Action(version=r["version"], action="cancel", reason="Parada del servicio"),
     )
     r = w.detail(db, users["cliente"], rid)
     assert len(r["reports"]) == 1
@@ -175,7 +178,7 @@ def test_close_requires_completed_and_terminal_blocks_cancel(db, users):
     rid, r = submitted(db, users)
     w.review_assays(
         db,
-        users["jefe"],
+        users["comercial"],
         rid,
         AssaysReview(
             version=r["version"], decisions=[{"task_id": t["id"], "decision": "APPROVED"} for t in r["tasks"]]

@@ -119,7 +119,7 @@ def test_work_and_report_sorts(db, users):
 
 
 def test_quote_history_sorts(db, quoter):  # noqa: F811
-    for key in ("code", "customer", "origin", "issued", "valid_until", "total"):
+    for key in ("request", "code", "customer", "creator", "status", "issued", "valid_until", "total"):
         for direction in ("asc", "desc"):
             assert (
                 get_json(invoke("quote_history", headers=quoter, params={"sort": key, "dir": direction}))[

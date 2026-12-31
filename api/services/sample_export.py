@@ -13,6 +13,8 @@ from reportlab.lib.pagesizes import A3, A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Image, LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
+from validation import CustodyFields, MatrixRow, SampleMatrixExport
+
 BASE_COLUMNS = (
     ("borehole", "Calicata / sondaje", 62),
     ("client_code", "Muestra", 62),
@@ -53,6 +55,29 @@ def shown(key, value):
     if key == "sampled_time":
         return value[:5]
     return value
+
+
+def stored_matrix(request):
+    """The saved request in the same shape the form sends. Stored values are not validated again."""
+    code, name = request["project_id"], request["project_name"]
+    project = f"{code} - {name}" if code and name and code != name else code or ""
+    text = {key: request[key] or "" for key in ("code", "district", "province", "department", "notes")}
+    return SampleMatrixExport.model_construct(
+        **text,
+        **{key: request.get(key) for key in CustodyFields.model_fields},
+        project=project if request["is_internal"] else "Cliente externo",
+        draft=request["status"] == "DRAFT",
+        target_date=request["target_date"],
+        estimated_arrival_date=request["estimated_arrival_date"],
+        assay_columns=request["assay_columns"],
+        samples=[
+            MatrixRow.model_construct(
+                **{key: clean(sample[key]) for key in MatrixRow.model_fields if key != "assay_ids"},
+                assay_ids=sample["assay_ids"],
+            )
+            for sample in request["samples"]
+        ],
+    )
 
 
 def generated_at():

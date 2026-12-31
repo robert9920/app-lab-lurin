@@ -1,5 +1,4 @@
 import useErrorNotice from "../hooks/useErrorNotice";
-import AssaysEditor from "../components/AssaysEditor";
 import NumericInput from "../components/NumericInput";
 import DepthInput from "../components/DepthInput";
 import AssayPicker from "../components/AssayPicker";
@@ -31,6 +30,7 @@ import {
 } from "../components/RequestCustody";
 import {
   applicantDefaults,
+  applicantValues,
   custodyValues,
   missingCustody,
   projectLabel,
@@ -189,7 +189,6 @@ function RequestFormEditor({ id }) {
     };
   }, [editor]);
   const [ready, setReady] = useState(false),
-    [assaysRequest, setAssaysRequest] = useState(null),
     [reviewedTasks, setReviewedTasks] = useState([]),
     [denied, setDenied] = useState(false),
     [catalog, setCatalog] = useState([]),
@@ -224,11 +223,6 @@ function RequestFormEditor({ id }) {
     ])
       .then(([c, r]) => {
         setCatalog(c.data);
-        if (r?.data.can_edit_assays) {
-          setCatalog(c.data);
-          setAssaysRequest(r.data);
-          return;
-        }
         if (r) {
           const d = r.data;
           setReviewedTasks(d.tasks.filter((t) => !t.can_withdraw));
@@ -246,11 +240,7 @@ function RequestFormEditor({ id }) {
           editor.savedChain = d.custody_file ?? null;
           setSavedChain(editor.savedChain);
           setProjectName(editor.projectName ?? d.project_name ?? "");
-          const f = custodyValues(d);
-          // Keep the server snapshot distinct from defaults shown on pre-migration drafts.
-          const prefill =
-            !Object.values(f).some(Boolean) &&
-            d.organization_id === user.organization_id;
+          const f = { ...custodyValues(d), ...applicantValues(d, user) };
           for (const k of [
             "project_id",
             "notes",
@@ -289,9 +279,7 @@ function RequestFormEditor({ id }) {
           }));
           if (!f.samples.length) f.samples = [blankSample()];
           editor.lastForm ??= f;
-          setForm(
-            editor.form || (prefill ? { ...f, ...applicantDefaults(user) } : f),
-          );
+          setForm(editor.form || f);
         } else if (editor.form) setForm(editor.form);
       })
       .catch((e) => {
@@ -322,7 +310,7 @@ function RequestFormEditor({ id }) {
     };
   }, [step, editor, setError]);
   useEffect(() => {
-    if (!ready || denied || assaysRequest) return;
+    if (!ready || denied) return;
     editor.form = form;
     editor.photos = photos;
     editor.custody = custody;
@@ -351,7 +339,6 @@ function RequestFormEditor({ id }) {
     busy,
     editor,
     denied,
-    assaysRequest,
   ]);
   function update(i, k, v) {
     setForm((f) => ({
@@ -364,6 +351,8 @@ function RequestFormEditor({ id }) {
       setOriginSuggested(false);
     setForm((f) => ({ ...f, [k]: v }));
   }
+  const hasApproved = (sample) =>
+    !!sample.id && reviewedTasks.some((t) => t.sample_id === sample.id);
   const errors = form.samples.map((s) => sampleErrors(s, form.samples));
   const pending = form.samples.filter((s) => !s.assay_ids.length).length;
   const [cellNotice, setCellNotice] = useErrorNotice();
@@ -655,8 +644,6 @@ function RequestFormEditor({ id }) {
     }
   }
   if (!ready) return <Loading>Cargando solicitud y catálogo…</Loading>;
-  if (assaysRequest)
-    return <AssaysEditor request={assaysRequest} catalog={catalog} />;
   if (denied)
     return (
       <>
@@ -837,7 +824,7 @@ function RequestFormEditor({ id }) {
             <p className="muted">
               Una fila por muestra. Añade los ensayos conocidos; puedes
               definirlos después. Las muestras recibidas conservan sus datos
-              declarados.
+              declarados y los ensayos aprobados no se pueden retirar.
             </p>
             <div className="table-scroll sample-matrix">
               <table>
@@ -997,6 +984,14 @@ function RequestFormEditor({ id }) {
                                   t.sample_id === s.id && t.assay_id === aid,
                               )
                             }
+                            title={
+                              reviewedTasks.some(
+                                (t) =>
+                                  t.sample_id === s.id && t.assay_id === aid,
+                              )
+                                ? "Ensayo aprobado: no se puede retirar"
+                                : undefined
+                            }
                             checked={s.assay_ids.includes(aid)}
                             onChange={(e) => {
                               const checked = e.target.checked;
@@ -1064,9 +1059,18 @@ function RequestFormEditor({ id }) {
                           </button>
                           <button
                             className="icon-btn"
-                            title="Eliminar muestra"
+                            title={
+                              s.received_at
+                                ? "Muestra recibida: no se puede eliminar"
+                                : hasApproved(s)
+                                  ? "Tiene ensayos aprobados: no se puede eliminar"
+                                  : "Eliminar muestra"
+                            }
+                            aria-label={"Eliminar muestra fila " + (i + 1)}
                             disabled={
-                              !!s.received_at || form.samples.length === 1
+                              !!s.received_at ||
+                              hasApproved(s) ||
+                              form.samples.length === 1
                             }
                             onClick={() => {
                               setForm({
@@ -1078,7 +1082,11 @@ function RequestFormEditor({ id }) {
                             <Trash2 size={16} />
                           </button>
                         </div>
-                        {s.received_at && <small>Recibida</small>}
+                        {s.received_at ? (
+                          <small>Recibida</small>
+                        ) : (
+                          hasApproved(s) && <small>Con ensayos aprobados</small>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -1175,7 +1183,7 @@ function RequestFormEditor({ id }) {
               <p>
                 {pending
                   ? `${pending} muestras quedarán pendientes de definir ensayos. El laboratorio podrá registrar su recepción.`
-                  : "El laboratorio revisará los ensayos antes de aprobar."}
+                  : "El área comercial revisará los ensayos y te enviará la cotización por aprobar."}
               </p>
             </div>
             <div className="table-scroll">

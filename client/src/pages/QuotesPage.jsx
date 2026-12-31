@@ -18,18 +18,16 @@ import {
 } from "../components/ui";
 import SearchSelect from "../components/SearchSelect";
 import { api, fetchPdf, messageOf, peekRead } from "../services/api";
+import { quoteStatuses } from "../services/statuses";
+import { acceptedIn, groupSelection, money } from "../services/quotes";
+import { QuoteBadge } from "../components/RequestQuotes";
+import FilePicker from "../components/FilePicker";
 import { knownMethod } from "../services/assaySelection";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { useLocalSort, useUrlSort } from "../hooks/useSort";
 import { sortRows } from "../services/sorting";
 
 const url = "/quotes";
-const dollars = new Intl.NumberFormat("es-PE", {
-  style: "currency",
-  currency: "USD",
-  currencyDisplay: "code",
-});
-const money = (amount) => dollars.format(Number(amount));
 const dateLabel = (day) =>
   day ? day.slice(0, 10).split("-").reverse().join("/") : "—";
 const limaTime = new Intl.DateTimeFormat("es-PE", {
@@ -50,7 +48,7 @@ const pdfPath = (id, document) =>
 
 // The history list reuses the shared read cache: a previous result is shown at
 // once and refreshed in the background, like the other listings.
-function useQuoteData(path, params, setError) {
+function useQuoteData(path, params, setError, reload = 0) {
   const query = new URLSearchParams(
     Object.entries(JSON.parse(params)).filter(([, value]) => value !== ""),
   ).toString();
@@ -77,7 +75,7 @@ function useQuoteData(path, params, setError) {
     return () => {
       live = false;
     };
-  }, [endpoint, setError]);
+  }, [endpoint, setError, reload]);
   return { data, loading };
 }
 
@@ -119,6 +117,15 @@ function QuoteSearch({ filters, apply }) {
           />
         </Field>
       ))}
+      <Field label="Estado">
+        <SearchSelect
+          key={epoch}
+          multiple
+          value={draft.approval_status}
+          onChange={(value) => change("approval_status", value)}
+          options={quoteStatuses}
+        />
+      </Field>
       <Field label="Generada desde">
         <input
           type="date"
@@ -152,7 +159,15 @@ function QuoteSearch({ filters, apply }) {
   );
 }
 
-const quoteFilters = ["q", "customer", "contact", "created_from", "created_to"];
+const quoteFilters = [
+  "q",
+  "customer",
+  "contact",
+  "approval_status",
+  "created_from",
+  "created_to",
+];
+const assays = (n) => n + (n === 1 ? " ensayo" : " ensayos");
 
 function History() {
   const [params, setParams] = useSearchParams();
@@ -177,6 +192,9 @@ function History() {
     next.set("page", n);
     setParams(next);
   };
+  const from = url + (params.size ? "?" + params : "");
+  const requestLink = (row, tab) =>
+    "/requests/" + row.request_id + "?" + new URLSearchParams({ tab, from });
   async function download(row) {
     try {
       await fetchPdf(
@@ -227,10 +245,11 @@ function History() {
                   <thead>
                     <tr>
                       {[
+                        ["request", "Solicitud"],
                         ["code", "Cotización"],
+                        ["status", "Estado"],
                         ["customer", "Cliente"],
                         ["creator", "Cotizador"],
-                        ["origin", "Origen"],
                         ["issued", "Emisión"],
                         ["valid_until", "Vigencia hasta"],
                         ["total", "Total"],
@@ -249,10 +268,44 @@ function History() {
                   </thead>
                   <tbody>
                     {data.items.map((row) => (
-                      <tr key={row.id}>
+                      <tr key={row.id || row.request_id}>
                         <td>
-                          <strong>{row.code}</strong>
-                          <small className="block">Rev. {row.revision}</small>
+                          {row.request_id ? (
+                            <Link
+                              className="table-link"
+                              to={requestLink(row, "summary")}
+                            >
+                              <b>{row.request_code}</b>
+                            </Link>
+                          ) : (
+                            "Directa"
+                          )}
+                        </td>
+                        <td>
+                          {row.id ? (
+                            <>
+                              <strong>{row.code}</strong>
+                              <small className="block">
+                                Rev. {row.revision}
+                              </small>
+                            </>
+                          ) : (
+                            "Sin cotización"
+                          )}
+                        </td>
+                        <td>
+                          <QuoteBadge status={row.approval_status} />
+                          {row.review_count > 0 && (
+                            <small className="block approval-note">
+                              {assays(row.review_count)} por revisar
+                            </small>
+                          )}
+                          {row.unquoted_count > 0 && (
+                            <small className="block approval-note">
+                              {assays(row.unquoted_count)}{" "}
+                              {row.id ? "por añadir" : "por cotizar"}
+                            </small>
+                          )}
                         </td>
                         <td>
                           {row.customer}
@@ -260,19 +313,38 @@ function History() {
                             <small className="block">{row.contact}</small>
                           )}
                         </td>
-                        <td>{row.creator_name}</td>
-                        <td>{row.request_code || "Directa"}</td>
+                        <td>{row.creator_name || "—"}</td>
                         <td>{dateLabel(row.issue_date)}</td>
                         <td>{dateLabel(row.valid_until)}</td>
-                        <td>{money(row.total)}</td>
+                        <td>{row.id ? money(row.total) : "—"}</td>
                         <td className="quote-action-cell">
                           <div className="quote-actions">
-                            <Link className="btn" to={row.id}>
-                              Ver historial
-                            </Link>
-                            <Button onClick={() => download(row)}>
-                              Descargar PDF
-                            </Button>
+                            {row.review_count > 0 && (
+                              <Link
+                                className="btn"
+                                to={requestLink(row, "summary")}
+                              >
+                                Revisar ensayos
+                              </Link>
+                            )}
+                            {!row.id && row.unquoted_count > 0 && (
+                              <Link
+                                className="btn primary"
+                                to={"new?request=" + row.request_id}
+                              >
+                                Crear cotización
+                              </Link>
+                            )}
+                            {row.id && (
+                              <>
+                                <Link className="btn" to={row.id}>
+                                  Ver historial
+                                </Link>
+                                <Button onClick={() => download(row)}>
+                                  Descargar PDF
+                                </Button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -285,9 +357,8 @@ function History() {
                 aria-label="Paginación de cotizaciones"
               >
                 <span>
-                  {data.total}{" "}
-                  {data.total === 1 ? "cotización" : "cotizaciones"} · Página{" "}
-                  {page}
+                  {data.total} {data.total === 1 ? "registro" : "registros"} ·
+                  Página {page}
                 </span>
                 <Button
                   disabled={page === 1}
@@ -318,12 +389,70 @@ const revisionColumns = {
   issued: { value: (r) => r.issue_date, type: "date" },
   issuer: { value: (r) => r.issuer_name },
   total: { value: (r) => r.total, type: "number" },
+  status: { value: (r) => r.approval_status },
 };
+
+// Comercial registers an acceptance received outside the application, always with its evidence.
+function ApprovalForm({ quote, revision, onDone }) {
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useErrorNotice();
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api.put(
+        url + "/" + quote.id + "/revisions/" + revision.id + "/approval",
+        file,
+        {
+          headers: {
+            "Content-Type": file.type,
+            "X-Quote-Sha256": revision.sha256,
+          },
+        },
+      );
+      onDone();
+    } catch (e) {
+      setError(messageOf(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card form-card">
+      <h2>Registrar aprobación del cliente</h2>
+      <p className="muted">
+        El cliente puede aprobar la revisión R{revision.revision} desde su
+        solicitud. Si la aceptó por otro medio, adjunta la evidencia: PDF (hasta
+        20 MB) o imagen JPEG, PNG o WebP (hasta 10 MB).
+      </p>
+      <ErrorBox>{error}</ErrorBox>
+      <form className="custody-file" onSubmit={save}>
+        <FilePicker
+          label="Elegir evidencia"
+          accept="application/pdf,image/jpeg,image/png,image/webp"
+          file={file}
+          onSelect={setFile}
+        />
+        {file && <strong>{file.name}</strong>}
+        <Button variant="primary" busy={busy} disabled={!file}>
+          Registrar aprobación
+        </Button>
+      </form>
+    </section>
+  );
+}
 
 function Detail() {
   const { id } = useParams();
   const [error, setError] = useErrorNotice();
-  const { data, loading } = useQuoteData(url + "/" + id, "{}", setError);
+  const [reload, setReload] = useState(0);
+  const { data, loading } = useQuoteData(
+    url + "/" + id,
+    "{}",
+    setError,
+    reload,
+  );
   const [sort, setSort] = useLocalSort();
   const latest = data
     ? Math.max(0, ...data.revisions.map((row) => row.revision))
@@ -335,12 +464,37 @@ function Detail() {
       setError(messageOf(e));
     }
   }
+  async function evidence(row) {
+    try {
+      await fetchPdf(
+        "/requests/" + data.request_id + "/quotes/" + row.id + "/evidence",
+        "aprobacion-" + data.code + "-R" + row.revision,
+        false,
+        null,
+      );
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }
   return (
     <>
       <Link to={url} className="back-link">
         ← Cotizaciones
       </Link>
-      <PageHead title={data?.code || "Historial de cotización"}>
+      <PageHead
+        title={data?.code || "Historial de cotización"}
+        description={
+          data && !data.request_id ? "Cotización directa" : undefined
+        }
+      >
+        {data?.request_id && (
+          <Link
+            className="btn"
+            to={"/requests/" + data.request_id + "?from=" + url}
+          >
+            Solicitud {data.request_code}
+          </Link>
+        )}
         {data?.latest && data.can_revise && (
           <Link className="btn primary" to="revise">
             Nueva revisión
@@ -365,6 +519,7 @@ function Detail() {
                         ["issued", "Fecha de emisión"],
                         ["issuer", "Emitió"],
                         ["total", "Total"],
+                        ["status", "Estado"],
                       ].map(([key, label]) => (
                         <SortHeader
                           key={key}
@@ -394,9 +549,23 @@ function Detail() {
                             )}
                           </td>
                           <td>{money(row.total)}</td>
+                          <td>
+                            <QuoteBadge status={row.approval_status} />
+                            {row.decided_at && (
+                              <small className="block">
+                                {row.decided_by} ·{" "}
+                                {limaTime.format(new Date(row.decided_at))}
+                              </small>
+                            )}
+                            {row.decision_reason && (
+                              <small className="block comment-text">
+                                Motivo: {row.decision_reason}
+                              </small>
+                            )}
+                          </td>
                           <td className="quote-action-cell">
                             <div className="quote-actions">
-                              {data.can_revise && row.revision === latest && (
+                              {data.can_edit && row.revision === latest && (
                                 <Link
                                   className="btn"
                                   to={"revisions/" + row.id + "/edit"}
@@ -407,6 +576,11 @@ function Detail() {
                               <Button onClick={() => download(row)}>
                                 Descargar PDF
                               </Button>
+                              {row.has_evidence && (
+                                <Button onClick={() => evidence(row)}>
+                                  Evidencia
+                                </Button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -416,6 +590,14 @@ function Detail() {
                 </table>
               </div>
             </section>
+            {data.can_record_approval && (
+              <ApprovalForm
+                key={data.revisions[0].id}
+                quote={data}
+                revision={data.revisions[0]}
+                onDone={() => setReload((n) => n + 1)}
+              />
+            )}
             {data.latest?.exception_reason && (
               <section className="card form-card">
                 <h2>Motivo de excepción de la última revisión</h2>
@@ -542,12 +724,21 @@ function RulesForm({ data }) {
 }
 
 function NewQuote() {
-  const [mode, setMode] = useState("direct");
-  const [request, setRequest] = useState("");
+  const [params] = useSearchParams();
+  const requested = params.get("request") || "";
+  const [mode, setMode] = useState(requested ? "request" : "direct");
+  const [request, setRequest] = useState(requested);
   const [prepared, setPrepared] = useState(null);
   const [catalog, setCatalog] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useErrorNotice();
+  const opened = useRef(false);
+  useEffect(() => {
+    // From the list the request is already chosen, so the editor opens at once.
+    if (!requested || opened.current) return;
+    opened.current = true;
+    prepare();
+  });
   async function prepare() {
     setBusy(true);
     try {
@@ -815,9 +1006,7 @@ function Editor({ prepared, catalog }) {
           ? checked
             ? [...(existing?.task_ids || []), task.id]
             : existing?.task_ids.filter((x) => x !== task.id)
-          : checked
-            ? group.tasks.map((t) => t.id)
-            : []) || [];
+          : groupSelection(group, existing?.task_ids || [], checked)) || [];
       if (!ids.length) return old.filter((line) => line !== existing);
       if (existing)
         return old.map((line) =>
@@ -1046,7 +1235,11 @@ function Editor({ prepared, catalog }) {
                             <input
                               type="checkbox"
                               checked={!!line?.task_ids.includes(task.id)}
-                              disabled={!!busy}
+                              disabled={
+                                !!busy ||
+                                (task.client_approved &&
+                                  !!line?.task_ids.includes(task.id))
+                              }
                               onChange={(e) =>
                                 changeGroup(group, task, e.target.checked)
                               }
@@ -1054,6 +1247,11 @@ function Editor({ prepared, catalog }) {
                             {[task.sample_borehole, task.sample_code]
                               .filter(Boolean)
                               .join(" · ") || "Muestra sin código"}
+                            {task.client_approved && (
+                              <small className="approval-note">
+                                Aprobado por el cliente
+                              </small>
+                            )}
                           </label>
                         ))}
                       </div>
@@ -1127,6 +1325,14 @@ function Editor({ prepared, catalog }) {
                           (g) => g.catalog_id === line.catalog_id,
                         );
                       const result = view?.lines[i];
+                      const accepted =
+                        line.source === "APPROVED" &&
+                        acceptedIn(
+                          prepared.approved_groups.find(
+                            (g) => g.catalog_id === line.catalog_id,
+                          ),
+                          line.task_ids,
+                        );
                       return (
                         <tr key={line.key}>
                           <td>
@@ -1234,7 +1440,12 @@ function Editor({ prepared, catalog }) {
                           <td>
                             <Button
                               aria-label={"Quitar partida " + (i + 1)}
-                              disabled={!!busy}
+                              disabled={!!busy || accepted}
+                              title={
+                                accepted
+                                  ? "Incluye ensayos aprobados por el cliente"
+                                  : undefined
+                              }
                               onClick={() => {
                                 invalidate();
                                 setLines((old) =>

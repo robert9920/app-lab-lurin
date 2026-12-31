@@ -14,11 +14,13 @@ import {
   FileText,
   ReceiptText,
   Settings,
+  TestTubes,
   LogOut,
   Menu,
 } from "lucide-react";
 import { useAuth } from "./context/AuthContext";
 import Login from "./pages/Login";
+import ChangePassword from "./pages/ChangePassword";
 import Dashboard, { RequestList } from "./pages/Dashboard";
 import RequestDetail from "./pages/RequestDetail";
 import RequestForm from "./pages/RequestForm";
@@ -38,19 +40,18 @@ export default function App() {
       </div>
     );
   if (!user) return <Login />;
+  if (user.must_change_password) return <ChangePassword />;
   const staff = user.roles.some((r) =>
     ["ADMIN", "MANAGER", "TECH"].includes(r),
   );
   const canRequest = user.roles.includes("CLIENT");
   const canQuote = user.roles.includes("QUOTER");
   const quotingOnly = canQuote && !staff && !canRequest;
+  const isAdmin = user.roles.includes("ADMIN");
+  const editsCatalog = isAdmin || user.roles.includes("MANAGER");
   const navigation = [
-    ...(quotingOnly
-      ? []
-      : [
-          ["/", "Inicio", LayoutDashboard],
-          ["/requests", "Solicitudes", ClipboardList],
-        ]),
+    ...(quotingOnly ? [] : [["/", "Inicio", LayoutDashboard]]),
+    ["/requests", "Solicitudes", ClipboardList],
     ...(staff
       ? [
           ["/reception", "Recepción", PackageCheck],
@@ -59,9 +60,11 @@ export default function App() {
       : []),
     ...(quotingOnly ? [] : [["/reports", "Informes", FileText]]),
     ...(canQuote ? [["/quotes", "Cotizaciones", ReceiptText]] : []),
-    ...(user.roles.includes("ADMIN")
+    ...(isAdmin
       ? [["/admin", "Administración", Settings]]
-      : []),
+      : editsCatalog
+        ? [["/admin", "Catálogo de ensayos", TestTubes]]
+        : []),
   ];
   return (
     <div className="app-shell">
@@ -172,7 +175,11 @@ export default function App() {
             <Route
               path="/admin"
               element={
-                user.roles.includes("ADMIN") ? <Admin /> : <Navigate to="/" />
+                editsCatalog ? (
+                  <Admin catalogOnly={!isAdmin} />
+                ) : (
+                  <Navigate to="/" />
+                )
               }
             />
             <Route path="*" element={<Navigate to="/" />} />

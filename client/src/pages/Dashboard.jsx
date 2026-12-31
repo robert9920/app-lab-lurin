@@ -63,8 +63,9 @@ export function Pager({ data, params, setParams }) {
 export function RequestList({ mode = "requests" }) {
   const { user } = useAuth();
   const canRequest = user.roles.includes("CLIENT");
+  // Comercial consults every sent request, with the same columns and filters as the laboratory.
   const staff = user.roles.some((r) =>
-    ["ADMIN", "MANAGER", "TECH"].includes(r),
+    ["ADMIN", "MANAGER", "TECH", "QUOTER"].includes(r),
   );
   const [params, setParams] = useSearchParams(),
     location = useLocation();
@@ -328,6 +329,14 @@ export function RequestList({ mode = "requests" }) {
                       {!reception && (
                         <td>
                           <Badge state={requestState(r)} />
+                          {r.quote_pending && (
+                            <Link
+                              className="quote-flag"
+                              to={detailUrl(r.id, "quotes", from)}
+                            >
+                              Cotización por aprobar
+                            </Link>
+                          )}
                         </td>
                       )}
                       {!reception && (

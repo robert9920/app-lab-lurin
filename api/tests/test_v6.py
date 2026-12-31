@@ -27,7 +27,7 @@ def test_independent_decisions_rejection_reason_and_resubmission(db, users):
     first, second = r["tasks"]
     w.review_assays(
         db,
-        users["jefe"],
+        users["comercial"],
         rid,
         AssaysReview(
             version=r["version"],
@@ -74,7 +74,7 @@ def test_independent_decisions_rejection_reason_and_resubmission(db, users):
     assert any("Revisar el método" in " ".join(e["description_lines"]) for e in r["activity"])
     w.review_assays(
         db,
-        users["jefe"],
+        users["comercial"],
         rid,
         AssaysReview(version=r["version"], decisions=[{"task_id": second["id"], "decision": "APPROVED"}]),
     )
@@ -85,7 +85,7 @@ def test_all_rejected_observed_then_back_to_review(db, users):
     rid, r = submitted(db, users)
     w.review_assays(
         db,
-        users["jefe"],
+        users["comercial"],
         rid,
         AssaysReview(
             version=r["version"],
@@ -107,7 +107,7 @@ def test_all_rejected_observed_then_back_to_review(db, users):
 
 def test_review_atomicity_permissions_duplicates_and_concurrency(db, users):
     rid, r = submitted(db, users)
-    h = identity(db, users["jefe"])
+    h = identity(db, users["comercial"])
     decision = {"task_id": str(r["tasks"][0]["id"]), "decision": "APPROVED"}
     payload = {
         "version": r["version"],
@@ -125,9 +125,7 @@ def test_review_atomicity_permissions_duplicates_and_concurrency(db, users):
         == 400
     )
     payload["decisions"] = [decision]
-    # Demo ADMIN also has MANAGER. Verify an administrator without that role.
-    execute(db, "UPDATE usuarios SET roles=ARRAY['ADMIN'] WHERE id=:id", id=users["admin"]["id"])
-    for role in ("cliente", "tecnico", "admin"):
+    for role in ("cliente", "tecnico", "admin", "jefe"):
         assert (
             invoke(
                 "review_assays",
@@ -176,7 +174,7 @@ def test_resubmission_scope_atomicity_and_reviewed_tasks(db, users):
     first, second = r["tasks"]
     w.review_assays(
         db,
-        users["jefe"],
+        users["comercial"],
         rid,
         AssaysReview(
             version=r["version"],
@@ -224,7 +222,7 @@ def test_resubmission_scope_atomicity_and_reviewed_tasks(db, users):
             "review_assays",
             method="POST",
             route={"rid": str(rid)},
-            headers=identity(db, users["jefe"]),
+            headers=identity(db, users["comercial"]),
             payload={
                 "version": r["version"],
                 "decisions": [{"task_id": str(first["id"]), "decision": "REJECTED", "reason": "Cambio"}],
@@ -251,7 +249,7 @@ def test_status_filters_include_approved_with_pending_and_missing_assays(db, use
     rid, r = submitted(db, users)
     w.review_assays(
         db,
-        users["jefe"],
+        users["comercial"],
         rid,
         AssaysReview(
             version=r["version"], decisions=[{"task_id": r["tasks"][0]["id"], "decision": "APPROVED"}]
@@ -279,7 +277,7 @@ def test_rejected_resolved_does_not_block_closure(db, users):
     rid, r = submitted(db, users)
     w.review_assays(
         db,
-        users["jefe"],
+        users["comercial"],
         rid,
         AssaysReview(
             version=r["version"],

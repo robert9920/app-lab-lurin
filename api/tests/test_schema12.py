@@ -68,7 +68,7 @@ def test_withdraw_rejected_or_pending_and_preserve_audit(db, users):
                 ],
             },
             route={"rid": RID},
-            headers=manager,
+            headers=identity(db, users["comercial"]),
         )
     )
     version = {"version": reviewed["version"]}

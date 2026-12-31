@@ -28,7 +28,7 @@ def test_partial_approval_later_assays_and_preserved_running_work(db, users):
 
     w.action(db, client, rid, Action(version=1, action="submit"))
     assert current()["status"] == "WAITING_ASSAYS"
-    approve_defined(db, manager, rid, 2)
+    approve_defined(db, users["comercial"], rid, 2)
     r = current()
     assert r["status"] == "APPROVED" and r["undefined_samples"] == 1
     assert r["tasks"][0]["approved"] and not r["unapproved_count"]
@@ -93,12 +93,12 @@ def test_partial_approval_later_assays_and_preserved_running_work(db, users):
         ).status_code
         == 404
     )
-    approve_defined(db, manager, rid, r["version"])
+    approve_defined(db, users["comercial"], rid, r["version"])
     r = current()
     running = next(t for t in r["tasks"] if t["id"] == tid)
     assert running["state"] == "RUNNING" and running["started_at"] == started
     assert all(t["approved"] for t in r["tasks"])
-    assert any(e["message"] == "Ensayo aprobado por jefatura" for e in r["activity"])
+    assert any(e["message"] == "Ensayo aprobado por Comercial" for e in r["activity"])
 
 
 @pytest.mark.parametrize(

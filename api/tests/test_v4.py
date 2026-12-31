@@ -107,7 +107,7 @@ def test_pending_receipt_edit_ot_approval_and_operational_gates(db, users):
         w.edit_request(
             db, client, rid, RequestEdit(**{**payload, "samples": edited, "version": r["version"]})
         )
-    approve_defined(db, manager, rid, r["version"])
+    approve_defined(db, users["comercial"], rid, r["version"])
     r = current(db, manager, rid)
     task = r["tasks"][0]
     assert "assign" in task["allowed_actions"]
@@ -121,10 +121,10 @@ def test_pending_receipt_edit_ot_approval_and_operational_gates(db, users):
     )
     r = current(db, manager, rid)
     assert "start" not in r["tasks"][0]["allowed_actions"]
-    with pytest.raises(AppError):
-        w.edit_request(
-            db, client, rid, RequestEdit(**{**payload, "samples": samples, "version": r["version"]})
-        )
+    # The author keeps editing an approved request; approved assays and received data stay as they are.
+    w.edit_request(db, client, rid, RequestEdit(**{**payload, "samples": samples, "version": r["version"]}))
+    r = current(db, manager, rid)
+    assert [t["id"] for t in r["tasks"] if t["approved"]]
     with pytest.raises(AppError):
         w.work_order(db, manager, rid, WorkOrder(version=r["version"], codigo_ot="OT-CORREGIDA"))
 
@@ -242,5 +242,5 @@ def test_manage_migrate_recognizes_current_schema_without_reinstall(db):
         capture_output=True,
     )
     assert result.returncode == 0, "migrate debe aceptar el esquema actual sin reinstalar"
-    assert one(db, "SELECT max(version) version FROM migraciones_esquema")["version"] == 15
+    assert one(db, "SELECT max(version) version FROM migraciones_esquema")["version"] == 16
     assert one(db, "SELECT count(*) n FROM solicitudes")["n"] == before

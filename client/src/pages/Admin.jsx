@@ -5,6 +5,7 @@ import { api, messageOf } from "../services/api";
 import { useSearchParams } from "react-router-dom";
 import SearchSelect from "../components/SearchSelect";
 import { filterAdminRows } from "../services/admin";
+import { generatePassword } from "../services/passwords";
 import { formatMoney } from "../services/assaySelection";
 import { sortRows } from "../services/sorting";
 import { useUrlSort } from "../hooks/useSort";
@@ -44,11 +45,57 @@ const adminColumns = {
   active: { value: (x) => (x.active ? "Habilitado" : "Deshabilitado") },
 };
 
-export default function Admin() {
+// The administrator hands over this temporary password; the person replaces it on first access.
+function TemporaryPassword({ value, change }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <div className="temporary-password">
+      <Field label="Contraseña temporal">
+        <input
+          readOnly
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          onFocus={(e) => e.target.select()}
+        />
+      </Field>
+      <div className="actions">
+        <Button
+          type="button"
+          onClick={() => {
+            setCopied(false);
+            change(generatePassword());
+          }}
+        >
+          Generar otra
+        </Button>
+        <Button type="button" onClick={copy}>
+          {copied ? "Copiada" : "Copiar"}
+        </Button>
+      </div>
+      <p className="muted">
+        Cópiala antes de guardar: no volverá a mostrarse. Entrégala a la persona
+        por un medio seguro; al ingresar deberá elegir su propia contraseña.
+      </p>
+    </div>
+  );
+}
+
+export default function Admin({ catalogOnly = false }) {
   const [params, setParams] = useSearchParams();
-  const tab = ["users", "organizations", "catalog"].includes(params.get("tab"))
-    ? params.get("tab")
-    : "users";
+  const tab = catalogOnly
+    ? "catalog"
+    : ["users", "organizations", "catalog"].includes(params.get("tab"))
+      ? params.get("tab")
+      : "users";
   const [filterEpoch, setFilterEpoch] = useState(0);
   const [sort, setSort] = useUrlSort();
   const [data, setData] = useState(null),
@@ -78,7 +125,7 @@ export default function Admin() {
             email: "",
             phone: "",
             job_title: "",
-            password: "",
+            password: item.id ? "" : generatePassword(),
             organization_id: "",
             roles: ["CLIENT"],
             active: true,
@@ -87,7 +134,7 @@ export default function Admin() {
         : type === "organizations"
           ? { name: "", tax_id: "", active: true, is_internal: false, ...item }
           : type === "password"
-            ? { password: "", confirm: "", ...item }
+            ? { password: generatePassword(), ...item }
             : {
                 code: "",
                 name: "",
@@ -109,8 +156,6 @@ export default function Admin() {
     try {
       let payload;
       if (modal === "password") {
-        if (form.password !== form.confirm)
-          throw new Error("Las contraseñas no coinciden.");
         await api.post(`/management/users/${form.id}/password`, {
           password: form.password,
         });
@@ -176,8 +221,6 @@ export default function Admin() {
           type={type}
           required={required}
           maxLength={max}
-          minLength={type === "password" ? 15 : undefined}
-          autoComplete={type === "password" ? "new-password" : undefined}
           value={form[k] || ""}
           onChange={(e) => change(k, e.target.value)}
         />
@@ -209,34 +252,44 @@ export default function Admin() {
     <>
       <PageHead
         eyebrow="CONFIGURACIÓN DEL LABORATORIO"
-        title="Administración"
-        description="Gestiona empresas, personas y permisos de acceso."
+        title={catalogOnly ? "Catálogo de ensayos" : "Administración"}
+        description={
+          catalogOnly
+            ? "Crea y actualiza los ensayos que se pueden solicitar y cotizar."
+            : "Gestiona empresas, personas y permisos de acceso."
+        }
       >
         <Button variant="primary" onClick={() => open(tab)}>
           <Plus size={17} />
-          {tab === "users" ? "Crear usuario" : "Agregar registro"}
+          {tab === "users"
+            ? "Crear usuario"
+            : catalogOnly
+              ? "Crear ensayo"
+              : "Agregar registro"}
         </Button>
       </PageHead>
       <ErrorBox>{error}</ErrorBox>
-      <div className="tabs">
-        {[
-          ["users", "Usuarios", Users],
-          ["organizations", "Empresas", Building2],
-          ["catalog", "Catálogo", TestTubes],
-        ].map(([k, l, Icon]) => (
-          <button
-            key={k}
-            className={tab === k ? "active" : ""}
-            onClick={() => {
-              setParams({ tab: k }, { replace: true });
-              setFilterEpoch((n) => n + 1);
-            }}
-          >
-            <Icon size={16} />
-            {l}
-          </button>
-        ))}
-      </div>
+      {!catalogOnly && (
+        <div className="tabs">
+          {[
+            ["users", "Usuarios", Users],
+            ["organizations", "Empresas", Building2],
+            ["catalog", "Catálogo", TestTubes],
+          ].map(([k, l, Icon]) => (
+            <button
+              key={k}
+              className={tab === k ? "active" : ""}
+              onClick={() => {
+                setParams({ tab: k }, { replace: true });
+                setFilterEpoch((n) => n + 1);
+              }}
+            >
+              <Icon size={16} />
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="listing-layout">
         <aside className="card form-card filters-panel">
           <details open>
@@ -526,18 +579,12 @@ export default function Admin() {
                 </fieldset>
               </>
             )}
-            {((modal === "users" && !form.id) || modal === "password") &&
-              field("password", "Contraseña (mínimo 15 caracteres)", {
-                type: "password",
-                required: true,
-                max: 128,
-              })}
-            {modal === "password" &&
-              field("confirm", "Repetir contraseña", {
-                type: "password",
-                required: true,
-                max: 128,
-              })}
+            {((modal === "users" && !form.id) || modal === "password") && (
+              <TemporaryPassword
+                value={form.password}
+                change={(value) => change("password", value)}
+              />
+            )}
             {modal === "organizations" && (
               <>
                 {field("tax_id", "RUC o identificación tributaria (opcional)", {
@@ -627,7 +674,9 @@ export default function Admin() {
                 busy={busy}
                 disabled={modal === "users" && !form.roles.length}
               >
-                Guardar registro
+                {modal === "password"
+                  ? "Restablecer contraseña"
+                  : "Guardar registro"}
               </Button>
             </div>
           </form>

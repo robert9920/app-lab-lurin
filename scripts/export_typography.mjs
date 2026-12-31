@@ -28,7 +28,7 @@ Todos los tamaños de la web están en **client/src/styles.css**. Al principio, 
 | Títulos de tarjetas / ui.jsx, detalles y formularios | \`h2\`, \`.card-title h2\`; variable según inventario |
 | Campos y botones / Field, Button, SearchSelect | \`.field\`, \`.btn\`, \`.search-select\`, \`.select-popover\`; controles 14 px |
 | Tablas / Dashboard, WorkPanel, ReportsPage, RequestDetail, Admin | \`th\`, \`td\`, \`.table-scroll\`, \`.table-link\`; encabezados 14 px |
-| Matriz / RequestForm y AssaysEditor | \`.sample-matrix\`, \`.assay-edit-matrix\`; encabezados 14 px, datos según control |
+| Matriz / RequestForm | \`.sample-matrix\`; encabezados 14 px, datos según control |
 | Estados / Badge, RequestBadges | \`.badge\`, \`.status-stack\` |
 | Navegación y usuario / App.jsx | \`.workspace-nav a\`, \`.user-block\`, reglas móvil |
 | LABORATORIO LURÍN / App.jsx | \`.portal-header .brand span\` → \`--text-brand\` (11 px) |

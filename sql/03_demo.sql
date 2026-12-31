@@ -9,7 +9,8 @@ INSERT INTO usuarios(id,empresa_id,nombre,correo,roles,hash_contrasena) VALUES
 ('20000000-0000-0000-0000-000000000002',NULL,'Jefatura de laboratorio','jefe@example.com','{MANAGER}','!NOT_INITIALIZED'),
 ('20000000-0000-0000-0000-000000000003',NULL,'Lucía Torres','tecnico@example.com','{TECH}','!NOT_INITIALIZED'),
 ('20000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','Diego · cliente interno','cliente@example.com','{CLIENT}','!NOT_INITIALIZED'),
-('20000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000002','María · cliente externo','externo@example.com','{CLIENT}','!NOT_INITIALIZED') ON CONFLICT DO NOTHING;
+('20000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000002','María · cliente externo','externo@example.com','{CLIENT}','!NOT_INITIALIZED'),
+('20000000-0000-0000-0000-000000000006',NULL,'Área comercial','comercial@example.com','{QUOTER}','!NOT_INITIALIZED') ON CONFLICT DO NOTHING;
 INSERT INTO solicitudes(id,codigo,proyecto_id,empresa_id,creado_por,estado_solicitud,fecha_objetivo,observaciones) VALUES
 ('40000000-0000-0000-0000-000000000001','SOL-DEMO-001','DEMO-001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','APPROVED',current_date+14,'Datos ficticios para practicar recepción parcial.'),
 ('40000000-0000-0000-0000-000000000002','SOL-DEMO-002','DEMO-002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','SUBMITTED',current_date+21,''),
@@ -48,7 +49,7 @@ SELECT '50000000-0000-0000-0000-000000000009',id,'20000000-0000-0000-0000-000000
 UPDATE empresas SET es_interna=true WHERE id='10000000-0000-0000-0000-000000000001' AND NOT EXISTS(SELECT 1 FROM empresas WHERE es_interna);
 UPDATE solicitudes SET distrito='Lurín',provincia='Lima',departamento='Lima' WHERE codigo LIKE 'SOL-DEMO-%';
 UPDATE solicitudes SET codigo_ot='OT-DEMO-001' WHERE codigo='SOL-DEMO-001' AND codigo_ot IS NULL;
-UPDATE ensayos_muestra a SET estado_revision='APPROVED' FROM muestras m JOIN solicitudes s ON s.id=m.solicitud_id WHERE a.muestra_id=m.id AND s.codigo LIKE 'SOL-DEMO-%' AND s.estado_solicitud IN ('APPROVED','CLOSED');
+UPDATE ensayos_muestra a SET estado_revision='APPROVED',cotizacion_exenta=true FROM muestras m JOIN solicitudes s ON s.id=m.solicitud_id WHERE a.muestra_id=m.id AND s.codigo LIKE 'SOL-DEMO-%' AND s.estado_solicitud IN ('APPROVED','CLOSED');
 UPDATE solicitudes SET estado_general=CASE estado_solicitud
  WHEN 'CLOSED' THEN 'CLOSED' WHEN 'REJECTED' THEN 'CANCELLED' ELSE 'CREATED' END
  WHERE codigo LIKE 'SOL-DEMO-%' AND estado_general='CREATED';

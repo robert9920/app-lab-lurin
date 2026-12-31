@@ -12,37 +12,56 @@ const groups = [
 ];
 
 export function CustodyForm({ form, change }) {
-  return groups.map(([title, fields]) => (
-    <section className="custody-section" key={title}>
-      <h2>{title}</h2>
-      <div className="form-grid">
-        {fields.map(([key, label, max, optional]) => (
-          <Field label={label + (optional ? " (opcional)" : " *")} key={key}>
-            <input
-              type={
-                key === "dispatch_date"
-                  ? "date"
-                  : key.endsWith("_email")
-                    ? "email"
-                    : key.endsWith("_phone")
-                      ? "tel"
-                      : "text"
-              }
-              maxLength={max}
-              required={!optional}
-              value={form[key]}
-              pattern={
-                !optional && max && !key.endsWith("_email")
-                  ? ".*\\S.*"
-                  : undefined
-              }
-              onChange={(e) => change(key, e.target.value)}
-            />
-          </Field>
-        ))}
-      </div>
-    </section>
-  ));
+  return groups.map(([title, fields]) => {
+    const locked = fields === applicantFields;
+    return (
+      <section className="custody-section" key={title}>
+        <h2>{title}</h2>
+        {locked && (
+          <p className="muted">
+            Provienen de tu cuenta. Para corregirlos, contacta al administrador.
+          </p>
+        )}
+        <div className="form-grid">
+          {fields.map(([key, label, max, optional]) => (
+            <Field
+              label={label + (locked ? "" : optional ? " (opcional)" : " *")}
+              key={key}
+            >
+              {locked ? (
+                <input
+                  className="locked-input"
+                  disabled
+                  value={form[key] || "Sin registrar"}
+                />
+              ) : (
+                <input
+                  type={
+                    key === "dispatch_date"
+                      ? "date"
+                      : key.endsWith("_email")
+                        ? "email"
+                        : key.endsWith("_phone")
+                          ? "tel"
+                          : "text"
+                  }
+                  maxLength={max}
+                  required={!optional}
+                  value={form[key]}
+                  pattern={
+                    !optional && max && !key.endsWith("_email")
+                      ? ".*\\S.*"
+                      : undefined
+                  }
+                  onChange={(e) => change(key, e.target.value)}
+                />
+              )}
+            </Field>
+          ))}
+        </div>
+      </section>
+    );
+  });
 }
 
 function CustodyLink({ rid, saved }) {
@@ -106,7 +125,14 @@ export function ChainAttachment({
   );
 }
 
-export function CustodySummary({ data, rid, saved, pending, review = false }) {
+export function CustodySummary({
+  data,
+  rid,
+  saved,
+  pending,
+  review = false,
+  children,
+}) {
   const sections = review
     ? [
         ...groups,
@@ -133,7 +159,7 @@ export function CustodySummary({ data, rid, saved, pending, review = false }) {
   const entries = sections
     .map(([title, fields]) => [title, fields.filter(([k]) => values[k])])
     .filter(([, fields]) => fields.length);
-  if (!entries.length && !saved) return null;
+  if (!entries.length && !saved && !children) return null;
   return (
     <div className="custody-summary">
       {entries.map(([title, fields]) => (
@@ -149,7 +175,7 @@ export function CustodySummary({ data, rid, saved, pending, review = false }) {
           </dl>
         </section>
       ))}
-      {(review || saved) && (
+      {(review || saved || children) && (
         <div className="custody-file">
           <strong>Cadena de custodia</strong>
           {pending?.file ? (
@@ -157,8 +183,9 @@ export function CustodySummary({ data, rid, saved, pending, review = false }) {
           ) : saved && !pending ? (
             <CustodyLink rid={rid} saved={saved} />
           ) : (
-            "Sin adjunto"
+            review && "Sin adjunto"
           )}
+          {children}
         </div>
       )}
     </div>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Lara · Laboratorio">
+  <!-- Domo rojo y base gris del emblema de Lara Consulting, con un matraz de laboratorio. -->
+  <path fill="#b51d2a" d="M2 49V31C2 13.500 14.500 2 32 2s30 11.500 30 29v18z"/>
+  <rect x="2" y="53" width="60" height="9" rx="1.500" fill="#4a4f57"/>
+  <path fill="#fff" d="M23 9h18v5h-3v11l12.200 18.300C51.700 45.700 50.300 49 47.400 49H16.600c-2.900 0-4.300-3.300-2.800-5.700L26 25V14h-3z"/>
+  <path fill="#b51d2a" d="M24.300 35h15.400l5.300 8.300c.4.700 0 1.200-.7 1.200H19.700c-.7 0-1.100-.5-.7-1.200z"/>
+</svg>

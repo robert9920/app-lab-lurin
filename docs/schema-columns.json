@@ -312,6 +312,78 @@
     "is_identity": "NO"
   },
   {
+    "table_name": "decisiones_cotizacion",
+    "column_name": "revision_id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "decisiones_cotizacion",
+    "column_name": "decision",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "decisiones_cotizacion",
+    "column_name": "origen",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "decisiones_cotizacion",
+    "column_name": "motivo",
+    "data_type": "text",
+    "is_nullable": "NO",
+    "column_default": "''::text",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "decisiones_cotizacion",
+    "column_name": "autor_id",
+    "data_type": "uuid",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "decisiones_cotizacion",
+    "column_name": "clave_evidencia",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "decisiones_cotizacion",
+    "column_name": "formato_evidencia",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "decisiones_cotizacion",
+    "column_name": "sha256_evidencia",
+    "data_type": "text",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "decisiones_cotizacion",
+    "column_name": "creado_en",
+    "data_type": "timestamp with time zone",
+    "is_nullable": "NO",
+    "column_default": "now()",
+    "is_identity": "NO"
+  },
+  {
     "table_name": "empresas",
     "column_name": "id",
     "data_type": "uuid",
@@ -437,6 +509,22 @@
     "data_type": "text",
     "is_nullable": "NO",
     "column_default": "''::text",
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "ensayos_muestra",
+    "column_name": "revision_aprobada_id",
+    "data_type": "uuid",
+    "is_nullable": "YES",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "ensayos_muestra",
+    "column_name": "cotizacion_exenta",
+    "data_type": "boolean",
+    "is_nullable": "NO",
+    "column_default": "false",
     "is_identity": "NO"
   },
   {
@@ -824,6 +912,22 @@
     "is_identity": "NO"
   },
   {
+    "table_name": "numeracion_solicitudes",
+    "column_name": "anio",
+    "data_type": "integer",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "numeracion_solicitudes",
+    "column_name": "ultimo",
+    "data_type": "bigint",
+    "is_nullable": "NO",
+    "column_default": null,
+    "is_identity": "NO"
+  },
+  {
     "table_name": "reglas_cotizacion",
     "column_name": "id",
     "data_type": "boolean",
@@ -1108,7 +1212,7 @@
     "column_name": "codigo",
     "data_type": "text",
     "is_nullable": "NO",
-    "column_default": "('SOL-'::text || lpad((nextval('numero_solicitud'::regclass))::text, 8, '0'::text))",
+    "column_default": "siguiente_codigo_solicitud()",
     "is_identity": "NO"
   },
   {
@@ -1421,6 +1525,14 @@
     "data_type": "text",
     "is_nullable": "YES",
     "column_default": null,
+    "is_identity": "NO"
+  },
+  {
+    "table_name": "usuarios",
+    "column_name": "cambiar_contrasena",
+    "data_type": "boolean",
+    "is_nullable": "NO",
+    "column_default": "false",
     "is_identity": "NO"
   }
 ]
