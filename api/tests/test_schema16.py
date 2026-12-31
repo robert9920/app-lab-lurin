@@ -497,3 +497,54 @@ def test_saved_matrix_matches_the_client_export(db, users):
     for role in ("tecnico", "externo"):
         denied = invoke("request_matrix", route={"rid": request["id"]}, headers=identity(db, users[role]))
         assert denied.status_code in (403, 404)
+
+
+def test_closing_names_only_what_is_missing(db, users):
+    _, request = sent_request(db, users)
+    rid = request["id"]
+    commercial, manager = identity(db, users["comercial"]), identity(db, users["jefe"])
+    version = approve_all(commercial, request)["version"]
+
+    def close():
+        body = {"version": version, "action": "close"}
+        return invoke("actions", "POST", body, route={"rid": rid}, headers=manager)
+
+    def missing():
+        response = close()
+        assert response.status_code == 409
+        message = json.loads(response.get_body())["error"]
+        return message.removeprefix("Para cerrar el servicio falta: ").removesuffix(".").split("; ")
+
+    def finish(count):
+        execute(
+            db,
+            "UPDATE ensayos_muestra SET estado_ensayo='COMPLETED',tecnico_id=:u,iniciado_en=now(),"
+            "completado_en=now() WHERE id IN (SELECT a.id FROM ensayos_muestra a JOIN muestras s"
+            " ON s.id=a.muestra_id WHERE s.solicitud_id=:r AND a.estado_ensayo='PENDING' LIMIT :n)",
+            u=users["tecnico"]["id"],
+            r=rid,
+            n=count,
+        )
+
+    report, assay = "cargar al menos un informe PDF en Documentos", "completar al menos un ensayo"
+    assert missing() == [report, assay, "resolver 2 ensayos sin terminar"]
+    finish(1)
+    assert missing() == [report, "resolver 1 ensayo sin terminar"]
+    finish(1)
+    assert missing() == [report]
+    extra = one(
+        db,
+        "INSERT INTO muestras(solicitud_id,codigo_cliente,material) VALUES(:r,'M-EXTRA','Suelo') RETURNING id",
+        r=rid,
+    )["id"]
+    assert missing() == [report, "definir los ensayos de 1 muestra"]
+    execute(db, "DELETE FROM muestras WHERE id=:id", id=extra)
+    execute(
+        db,
+        "INSERT INTO informes(solicitud_id,version,nombre,clave_archivo,sha256,tamano_bytes,subido_por)"
+        " VALUES(:r,1,'Ficticio.pdf',:key,'demo',100,:u)",
+        r=rid,
+        key=f"{rid}/ficticio.pdf",
+        u=users["jefe"]["id"],
+    )
+    assert get_json(close())["request_status"] == "CLOSED"

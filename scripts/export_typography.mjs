@@ -35,7 +35,7 @@ Todos los tamaños de la web están en **client/src/styles.css**. Al principio, 
 | Pie izquierdo y derecho / App.jsx | \`.workspace-footer\`, \`.workspace footer\` → \`--text-tiny\` (12 px) |
 | Indicadores y gráficos / Dashboard.jsx | \`.metric-value\`, barras y leyendas: inventario de reglas debajo |
 | Inicio de sesión / Login.jsx | selectores \`.login-*\` y sus excepciones responsive |
-| Carga y errores / ui.jsx | \`.loading-state\`, \`.error-box\` → 14 px |
+| Carga y errores / ui.jsx | \`.loading-state\` → 14 px; \`.error-box\` → 16 px |
 
 Escala central: ${[...sizes].map(([name,value])=>name + " = " + value).join("; ")}.
 

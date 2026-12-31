@@ -891,20 +891,28 @@ def action(db, user, rid, data):
             "SELECT count(*) n FROM ensayos_muestra a JOIN muestras s ON s.id=a.muestra_id\n            WHERE s.solicitud_id=:id AND a.estado_revision<>'REJECTED' AND a.estado_ensayo NOT IN ('COMPLETED','CANCELLED')",
             id=rid,
         )["n"]
-        if (
-            missing_assays(db, rid)
-            or not one(
-                db,
-                "SELECT 1 FROM ensayos_muestra a JOIN muestras s ON s.id=a.muestra_id WHERE s.solicitud_id=:id AND a.estado_revision='APPROVED' AND a.estado_ensayo='COMPLETED'",
-                id=rid,
+        completed = one(
+            db,
+            "SELECT 1 FROM ensayos_muestra a JOIN muestras s ON s.id=a.muestra_id WHERE s.solicitud_id=:id AND a.estado_revision='APPROVED' AND a.estado_ensayo='COMPLETED'",
+            id=rid,
+        )
+        undefined = missing_assays(db, rid)
+        report = one(db, "SELECT 1 FROM informes WHERE solicitud_id=:id", id=rid)
+        missing = [
+            text
+            for text, needed in (
+                ("cargar al menos un informe PDF en Documentos", not report),
+                ("completar al menos un ensayo", not completed),
+                (
+                    f"definir los ensayos de {undefined} {'muestra' if undefined == 1 else 'muestras'}",
+                    undefined,
+                ),
+                (f"resolver {pending} {'ensayo' if pending == 1 else 'ensayos'} sin terminar", pending),
             )
-            or pending
-            or not one(db, "SELECT 1 FROM informes WHERE solicitud_id=:id", id=rid)
-        ):
-            raise AppError(
-                409,
-                "Completa al menos un ensayo, define los ensayos de todas las muestras, resuelve el trabajo pendiente y carga un informe antes de cerrar.",
-            )
+            if needed
+        ]
+        if missing:
+            raise AppError(409, "Para cerrar el servicio falta: " + "; ".join(missing) + ".")
     execute(db, "UPDATE solicitudes SET estado_solicitud=:status WHERE id=:id", status=new, id=rid)
     if data.action == "close":
         execute(db, "UPDATE solicitudes SET estado_general='CLOSED' WHERE id=:id", id=rid)

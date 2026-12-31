@@ -1,5 +1,26 @@
 # Verificación del esquema 16
 
+## Avisos de error visibles y limpieza que conserva las cotizaciones directas
+
+En local, con PostgreSQL 17 aislado y datos ficticios. No cambia el esquema.
+
+- **Limpieza.** `sql/limpieza_solicitudes.sql` se ejecutó con 3 solicitudes, 3 cotizaciones directas y 1 de solicitud, con dos revisiones cada una y una decisión.
+  - Conservó 2 empresas, 6 usuarios con su última conexión, 58 ensayos, las 3 cotizaciones directas con sus 6 revisiones y las reglas. El resto quedó en 0.
+  - El correlativo quedó en 107, el mayor directo con el prefijo actual, y la siguiente solicitud fue SOL-26-00000001.
+  - Una modificación provocada del catálogo revirtió todo, con los triggers activos.
+  - Se comprobaron la segunda ejecución, una base sin cotizaciones directas y el rechazo en otro esquema.
+  - Sobre una base ya limpia se emitió una cotización directa y se creó y cotizó una solicitud.
+- **Backend.** Pasaron 146 pruebas y Ruff. La nueva comprueba que el cierre indique solo lo que falta.
+- **Frontend.** Pasaron Prettier, ESLint, 35 pruebas y la compilación de Vite.
+- **Chrome con Playwright.** 18 comprobaciones correctas. El aviso apareció una sola vez, dentro de la ventana y sobre lo demás:
+  - «Cerrar servicio» al final de la página, en escritorio y en móvil;
+  - carga de informe, recepción, ensayos de la ficha y Trabajo;
+  - modal de Administración, reglas de cotización e ingreso en móvil;
+  - matriz con celdas inválidas, solicitud inexistente y edición no permitida.
+
+  El aviso duró 10,6 s y se cerró con su botón sin cerrar el modal.
+- **Pendiente en el entorno real.** Publicar api y client. La limpieza no se ejecutó en ninguna base real.
+
 ## Comercial y aprobación de cotizaciones
 
 Todo se ejecutó en local, en un PostgreSQL 17 aislado y con datos ficticios.

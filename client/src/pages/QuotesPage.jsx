@@ -893,6 +893,7 @@ function Revise() {
           ← Historial
         </Link>
         <ErrorBox>{error}</ErrorBox>
+        <Empty>No se pudieron cargar los datos de la revisión.</Empty>
       </>
     );
   return <Editor {...editor} />;

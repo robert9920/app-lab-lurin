@@ -721,14 +721,55 @@ progress::-webkit-progress-value {
   color: #9ba3b0;
   font-size: var(--text-tiny);
 }
+#notices {
+  position: fixed;
+  z-index: 200;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
 .error-box {
-  background: #fff0ef;
-  border: 1px solid #e7b4b1;
-  color: #a22e36;
-  border-radius: 7px;
-  padding: 12px 15px;
-  margin-bottom: 18px;
-  font-size: var(--text-control);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: #a3182a;
+  border: 1px solid #fff;
+  color: #fff;
+  border-radius: 10px;
+  padding: 15px 16px;
+  font-size: var(--text-subheading);
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: 0 12px 40px #3a0a1470;
+  pointer-events: auto;
+}
+.error-box > svg {
+  flex-shrink: 0;
+}
+.error-box > span {
+  flex: 1;
+  min-width: 0;
+  max-height: 40vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.error-box > button {
+  display: flex;
+  flex-shrink: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+.error-box > button:hover {
+  background: #ffffff2e;
 }
 .notice {
   background: #f6f7fb;
@@ -2424,9 +2465,6 @@ body.resizing-columns {
   min-width: 240px;
 }
 .ot-panel form,
-.ot-panel .error-box {
-  flex-basis: 100%;
-}
 .check-label input[type="checkbox"] {
   flex-shrink: 0;
   margin: 0;
@@ -2650,7 +2688,7 @@ body.resizing-columns {
   line-height: 1.35;
 }
 .transient-error {
-  animation: error-disappear 500ms ease 5s forwards;
+  animation: error-disappear 500ms ease 10s forwards;
 }
 @keyframes error-disappear {
   from {

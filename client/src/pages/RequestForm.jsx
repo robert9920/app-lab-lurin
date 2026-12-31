@@ -22,7 +22,14 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { api, messageOf, postDownload } from "../services/api";
-import { PageHead, Button, Field, ErrorBox, Loading } from "../components/ui";
+import {
+  PageHead,
+  Button,
+  Field,
+  Empty,
+  ErrorBox,
+  Loading,
+} from "../components/ui";
 import {
   ChainAttachment,
   CustodyForm,
@@ -356,6 +363,13 @@ function RequestFormEditor({ id }) {
   const errors = form.samples.map((s) => sampleErrors(s, form.samples));
   const pending = form.samples.filter((s) => !s.assay_ids.length).length;
   const [cellNotice, setCellNotice] = useErrorNotice();
+  // The first marked cell may be outside the visible part of the table.
+  useEffect(() => {
+    if (cellNotice)
+      document
+        .querySelector('.sample-matrix [aria-invalid="true"]')
+        ?.scrollIntoView({ block: "center", inline: "center" });
+  }, [cellNotice]);
   function next(e) {
     e.preventDefault();
     if (internal && !form.project_id) {
@@ -396,6 +410,7 @@ function RequestFormEditor({ id }) {
       setSaveNotice("Cambios pendientes");
       setShowErrors(true);
       setError("Revisa los valores de las muestras antes de guardar.");
+      setCellNotice("Revisa las celdas");
       return;
     }
     if (!automatic) {
@@ -651,6 +666,9 @@ function RequestFormEditor({ id }) {
           Volver
         </Link>
         <ErrorBox>{error}</ErrorBox>
+        <Empty>
+          La solicitud no se puede editar. Vuelve a la ficha para consultarla.
+        </Empty>
       </>
     );
   return (

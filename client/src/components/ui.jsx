@@ -8,8 +8,10 @@ import {
   ChevronUp,
   ChevronDown,
   ChevronsUpDown,
+  CircleAlert,
 } from "lucide-react";
 import { cloneElement, isValidElement, useId } from "react";
+import { createPortal } from "react-dom";
 export const labels = {
   CREATED: "Creado",
   PENDING_REVIEW: "Por aprobar",
@@ -102,18 +104,30 @@ export function Empty({ children = "Todavía no hay registros." }) {
     </div>
   );
 }
-export function ErrorBox({ children, inline = false }) {
-  const Tag = inline ? "small" : "div";
-  const message = children?.message ?? children;
-  return children ? (
-    <Tag
-      key={children?.id ?? message}
-      role="alert"
-      className={`${inline ? "cell-error" : "error-box"} transient-error`}
-    >
-      {message}
-    </Tag>
-  ) : null;
+// Takes a useErrorNotice() notice. It floats over the page, so it is seen from
+// any scroll position and above dialogs; inline keeps it next to its field.
+export function ErrorBox({ children: notice, inline = false }) {
+  if (!notice) return null;
+  if (inline)
+    return (
+      <small
+        key={notice.id}
+        role="alert"
+        className="cell-error transient-error"
+      >
+        {notice.message}
+      </small>
+    );
+  return createPortal(
+    <div key={notice.id} role="alert" className="error-box transient-error">
+      <CircleAlert size={22} aria-hidden="true" />
+      <span>{notice.message}</span>
+      <button type="button" aria-label="Cerrar aviso" onClick={notice.dismiss}>
+        <X size={18} />
+      </button>
+    </div>,
+    document.getElementById("notices"),
+  );
 }
 export function Modal({ title, children, onClose }) {
   return (

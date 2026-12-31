@@ -15,6 +15,8 @@ Estas reglas prevalecen sobre las de versiones anteriores que aparecen más abaj
 - `GET /requests/{rid}/matrix` genera el Excel desde lo guardado con el mismo render que `sample-matrix/xlsx`. Mantener una sola implementación.
 - La contraseña asignada por ADMIN es temporal (`cambiar_contrasena`). Hasta que el usuario elija la suya en `/auth/password`, `session()` responde 403 en las demás rutas.
 - ADMIN y MANAGER editan el catálogo. `management/data` devuelve a MANAGER solo el catálogo.
+- El 409 de cierre enumera solo los requisitos que faltan.
+- `sql/limpieza_solicitudes.sql` conserva usuarios, empresas, catálogo, reglas y cotizaciones directas; sus PDF siguen en `cotizaciones/<id>/`.
 - Pruebas en lab_lc_v16_unit_test y lab_lc_v16_migration_test.
 
 ## Esquema 15 · Fase 1, etapa 1
@@ -131,7 +133,7 @@ Recepción usa Estado Recepción, no etiquetas de revisión/ejecución. `/reques
 
 /reports es exclusivamente consulta/visualización/descarga. Carga solo desde Documentos de la ficha; mantener endpoint y permisos. q busca solo código de solicitud mediante ILIKE, nunca proyecto ni archivo; project independiente AND. No reintroducir selector de destino ni consultas para cargar desde /reports. El ajuste previo de Recepción/Informes no cambia esquema ni variables Azure; publicar ambos paquetes y probar recursos desplegados.
 
-Cabecera nombre completo/empresa, organization_name en login/sesión; no editar nombres existentes. useErrorNotice/ErrorBox: 5s + fade500ms, reinicio en cada error repetido. Estado de consulta separado del aviso; marcas inválidas hasta corregir. Coordenadas Este/Norte en mensajes y etiquetas. NumericInput recipientes increment1, peso0.1, rechazar más de un decimal sin redondear.
+Cabecera nombre completo/empresa, organization_name en login/sesión; no editar nombres existentes. useErrorNotice/ErrorBox: aviso flotante en #notices, visible desde cualquier desplazamiento y sobre modales, 10s + fade500ms, botón Cerrar, reinicio en cada error repetido. Un solo ErrorBox por estado de error; inline solo para celdas. Si la pantalla queda sin contenido, dejar además un texto fijo. Estado de consulta separado del aviso; marcas inválidas hasta corregir. Coordenadas Este/Norte en mensajes y etiquetas. NumericInput recipientes increment1, peso0.1, rechazar más de un decimal sin redondear.
 
 Pruebas v9 en bases ficticias lab_lc_v9_unit_test, lab_lc_v9_clean_test y lab_lc_v9_migration_test; Chrome sintético sin acceso a datos reales; no alterar bases operativas. Las comprobaciones históricas v8 usan su fixture dedicado.
 

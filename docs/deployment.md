@@ -120,30 +120,41 @@ No es una migración: no se ejecuta en instalaciones nuevas ni la ejecuta `manag
 
    Si la contraseña del administrador nunca se inicializó, usar `python manage.py password` desde api con la cadena del propietario.
 
-### Limpieza de solicitudes y cotizaciones (opcional, destructiva)
+### Limpieza que conserva las cotizaciones directas (opcional, destructiva)
 
 [sql/limpieza_solicitudes.sql](../sql/limpieza_solicitudes.sql):
 - **Conserva:**
-  - empresas y usuarios, con sus contraseñas, roles y sesiones;
-  - el catálogo y la configuración de reglas de cotización;
-  - el historial administrativo.
+  - empresas;
+  - usuarios, con su contraseña, roles, empresa y última conexión;
+  - el catálogo de ensayos;
+  - las cotizaciones directas (sin solicitud), con todas sus revisiones;
+  - las reglas de cotización y la versión del esquema, que la aplicación necesita para funcionar.
 - **Borra:**
-  - todas las solicitudes, incluidos los borradores, con sus muestras, ensayos, informes, fotos, historial y comentarios;
-  - todas las cotizaciones, directas y generadas desde solicitudes, con sus revisiones;
-  - el registro de borradores eliminados.
-- **Reinicia:** la numeración de solicitudes (la próxima será SOL-26-00000001, con el año en curso) y el último correlativo de cotizaciones a 0, así que la próxima cotización será `COT-26-001`.
+  - todas las solicitudes, incluidos los borradores, con sus muestras, ensayos, informes, fotos y cadenas;
+  - las cotizaciones generadas desde solicitudes, con sus revisiones y decisiones;
+  - todo el historial, incluido el administrativo;
+  - las sesiones: cada usuario vuelve a ingresar con su misma contraseña;
+  - los límites de intentos y el registro de borradores eliminados.
+- **Reinicia:** la numeración de solicitudes (la próxima será SOL-26-00000001, con el año en curso). El último correlativo de cotizaciones queda en el mayor número directo conservado con el prefijo actual, o en 0 si no hay. Los números posteriores que tenían las cotizaciones borradas se vuelven a usar; si ya los enviaste a un cliente, sube el correlativo en **Cotizaciones → Reglas**.
 
-1. Respaldar PostgreSQL y **detener** la Function App.
-2. Verificar que el destino sea **lab_lc** en versión **16**.
+1. Respaldar PostgreSQL y el contenedor de archivos, y **detener** la Function App.
+2. Verificar que el destino sea **lab_lc** (o **lab_lc_v3** en local) en versión **16**.
 3. Ejecutar el script completo como **propietario**.
    - Se ejecuta en una sola transacción.
-   - Antes del COMMIT comprueba que no queden solicitudes ni cotizaciones, y que empresas, usuarios, catálogo e historial administrativo sigan intactos.
+   - Antes del COMMIT comprueba que se eliminó todo lo previsto y que el contenido conservado es idéntico.
    - Ante cualquier error se revierte por completo.
-4. **Vaciar los archivos en Blob.** Ninguna fila conservada apunta a archivos, así que se vacía todo el contenedor `lab-informes`, igual que en la limpieza operativa: informes, `fotos/` y `cotizaciones/`. No tocar los contenedores del host de Functions.
+   - La última consulta devuelve `carpetas_a_conservar`: **copia esa lista**.
+4. **Borrar los archivos que ya no se usan.** **No** vacíes todo el contenedor `lab-informes`: perderías los PDF de las cotizaciones directas.
+   - En la raíz, elimina todo **excepto** la carpeta `cotizaciones`.
+   - Dentro de `cotizaciones`, elimina las carpetas que **no** estén en `carpetas_a_conservar`.
+   - En local, haz lo mismo en la carpeta de `UPLOAD_DIR`.
+   - No tocar los contenedores del host de Functions.
+
+   Este paso solo libera espacio. Si no lo haces, la aplicación funciona igual.
 5. Iniciar la Function App y confirmar:
-   - Solicitudes, Recepción, Trabajo, Informes y Cotizaciones están vacíos.
+   - Solicitudes, Recepción, Trabajo e Informes están vacíos.
+   - En Cotizaciones solo quedan las directas y sus PDF se abren.
    - Los usuarios entran con su contraseña.
-   - En **Cotizaciones → Reglas** el último correlativo está en 0.
 
 ## Actualizar del esquema 12 al 13
 

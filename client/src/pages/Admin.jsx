@@ -526,7 +526,6 @@ export default function Admin({ catalogOnly = false }) {
           onClose={() => setModal("")}
         >
           <form className="modal-body" onSubmit={save}>
-            <ErrorBox>{error}</ErrorBox>
             {modal !== "password" &&
               field("name", "Nombre *", { required: true })}
             {modal === "users" && (

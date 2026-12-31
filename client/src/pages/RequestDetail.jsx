@@ -703,8 +703,12 @@ export default function RequestDetail() {
             {tab === "reception" && <PhotoGallery request={r} reception />}
           </section>
         </>
+      ) : loading ? (
+        <Loading>Cargando solicitud…</Loading>
       ) : (
-        loading && <Loading>Cargando solicitud…</Loading>
+        <Empty>
+          No se pudo abrir la solicitud. Vuelve a la lista o recarga la página.
+        </Empty>
       )}
     </>
   );
