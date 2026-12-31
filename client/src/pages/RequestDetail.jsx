@@ -10,6 +10,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { api, messageOf, download, fetchPdf } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import { useAuth } from "../context/AuthContext";
 import { safeReturn } from "../services/navigation";
 import { forgetDraft } from "../services/editorSession";
@@ -45,6 +46,13 @@ const sampleAssays = (request, sample) =>
     .filter((t) => t.sample_id === sample.id)
     .map((t) => t.assay_name || t.name)
     .join(", ");
+
+const actionResults = {
+  submit: "enviada al laboratorio",
+  observe: "observada",
+  cancel: "cancelada",
+  close: "cerrada",
+};
 
 export default function RequestDetail() {
   const navigate = useNavigate();
@@ -110,6 +118,7 @@ export default function RequestDetail() {
       });
       setR(data);
       setReason("");
+      notifySuccess(`Solicitud ${r.code} ${actionResults[action]}.`);
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -129,6 +138,7 @@ export default function RequestDetail() {
     try {
       await api.delete("/requests/" + id, { data: { version: r.version } });
       forgetDraft(id);
+      notifySuccess(`Borrador ${r.code} eliminado.`);
       navigate(back.startsWith("/requests") ? back : "/requests", {
         replace: true,
       });
@@ -149,6 +159,7 @@ export default function RequestDetail() {
       });
       setR(data);
       setComment("");
+      notifySuccess("Comentario añadido.");
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -221,6 +232,19 @@ export default function RequestDetail() {
               <Button variant="primary" onClick={() => openTab("quotes")}>
                 Revisar cotización
               </Button>
+            </div>
+          )}
+          {r.cancellation && (
+            <div className="quote-banner cancelled-banner">
+              <span>
+                <b>Solicitud cancelada.</b> Motivo:{" "}
+                <span className="comment-text">{r.cancellation.reason}</span>
+                <small className="block">
+                  {[r.cancellation.author, fmtDate(r.cancellation.at)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </span>
             </div>
           )}
           <div className="tabs">
@@ -413,13 +437,19 @@ export default function RequestDetail() {
                         Eliminar borrador
                       </Button>
                     )}
+                    {r.cancel_blocked && (
+                      <p className="muted">
+                        La cotización ya fue aprobada. Para cancelar la
+                        solicitud, comunícate con el área comercial.
+                      </p>
+                    )}
                     {r.can_cancel && (
                       <>
                         <Field
                           label={
                             r.can_observe
-                              ? "Motivo de observación o cancelación"
-                              : "Motivo de cancelación"
+                              ? "Motivo de observación o cancelación *"
+                              : "Motivo de cancelación *"
                           }
                         >
                           <input

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { api, fetchPdf, messageOf } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import { limaToday, money } from "../services/quotes";
 import { quoteLabels } from "../services/statuses";
 import { Badge, Button, Empty, ErrorBox, Field, fmtDate } from "./ui";
@@ -69,6 +70,9 @@ export default function RequestQuotes({ request, commercial, onDone }) {
       setRejecting(false);
       setReason("");
       onDone(data);
+      notifySuccess(
+        `Cotización ${quote.code} ${decision === "APPROVED" ? "aprobada" : "rechazada"}.`,
+      );
     } catch (e) {
       setError(messageOf(e));
     } finally {

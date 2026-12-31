@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, Circle, KeyRound } from "lucide-react";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { api, messageOf } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import { passwordRules, validPassword } from "../services/passwords";
 import { useAuth } from "../context/AuthContext";
 import { Button, ErrorBox, Field } from "../components/ui";
@@ -24,6 +25,7 @@ export default function ChangePassword() {
     try {
       const { data } = await api.post("/auth/password", { password });
       accept(data);
+      notifySuccess("Contraseña cambiada.");
     } catch (e) {
       setError(messageOf(e));
       setBusy(false);

@@ -22,6 +22,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { api, messageOf, postDownload } from "../services/api";
+import { notifySuccess, savedRequestMessage } from "../services/notices";
 import {
   PageHead,
   Button,
@@ -241,6 +242,7 @@ function RequestFormEditor({ id }) {
           editor.version ??= d.version;
           editor.rid = d.id;
           editor.ids ??= new Set(d.samples.map((s) => s.id));
+          editor.code = d.code;
           setCode(d.code || "");
           setStatus(d.status);
           setInternal(d.is_internal);
@@ -464,6 +466,7 @@ function RequestFormEditor({ id }) {
         }
         editor.rid = data.id;
         editor.version = data.version;
+        editor.code = data.code;
         setCode(data.code || "");
         editor.ids = new Set(data.samples.map((s) => s.id));
         editor.lastForm = incomplete ? { ...form, samples: safeSamples } : form;
@@ -513,6 +516,9 @@ function RequestFormEditor({ id }) {
           });
         editor.closed = true;
         forgetEditor(editor);
+        notifySuccess(
+          savedRequestMessage(editor.code, { status, submit, isNew: !id }),
+        );
         navigate("/requests/" + editor.rid);
       } else
         setSaveNotice(

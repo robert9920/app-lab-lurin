@@ -5,6 +5,7 @@ import { rankIn, sortRows } from "../services/sorting";
 import AssayReviewState from "./AssayReviewState";
 import { useEffect, useState } from "react";
 import { api, messageOf } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import {
   Badge,
   Button,
@@ -14,6 +15,14 @@ import {
   SortHeader,
   fmtDate,
 } from "./ui";
+const actionResults = {
+  assign: "asignación guardada",
+  cancel: "cancelación registrada",
+  resume: "trabajo retomado",
+  start: "inicio registrado",
+  observe: "observación registrada",
+  complete: "término registrado",
+};
 const statusRank = rankIn(assayStatuses.map((s) => s.id));
 const taskColumns = {
   sample: {
@@ -104,6 +113,9 @@ export default function WorkPanel({
         },
       );
       onDone(data);
+      notifySuccess(
+        `${selected.length === 1 ? "1 ensayo" : selected.length + " ensayos"}: ${actionResults[effectiveAction]}.`,
+      );
       setSelected([]);
     } catch (e) {
       setError(messageOf(e));

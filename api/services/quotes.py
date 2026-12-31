@@ -677,6 +677,19 @@ def attach_to_request(db, user, request):
         )
 
 
+def has_approved_quote(db, rid):
+    """Whether any revision was accepted, even if a later one is pending or was rejected."""
+    return bool(
+        one(
+            db,
+            """SELECT 1 FROM decisiones_cotizacion d JOIN revisiones_cotizacion v ON v.id=d.revision_id
+            JOIN cotizaciones q ON q.id=v.cotizacion_id
+            WHERE q.solicitud_id=:rid AND d.decision='APPROVED' LIMIT 1""",
+            rid=rid,
+        )
+    )
+
+
 def awaiting_decision(db, user, ids):
     """Requests whose latest quote waits for the client, among those already visible to the user."""
     if not ids or technical_only(user) and "CLIENT" not in user["roles"]:

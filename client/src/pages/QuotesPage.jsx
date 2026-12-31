@@ -18,6 +18,7 @@ import {
 } from "../components/ui";
 import SearchSelect from "../components/SearchSelect";
 import { api, fetchPdf, messageOf, peekRead } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import { quoteStatuses } from "../services/statuses";
 import { acceptedIn, groupSelection, money } from "../services/quotes";
 import { QuoteBadge } from "../components/RequestQuotes";
@@ -412,6 +413,7 @@ function ApprovalForm({ quote, revision, onDone }) {
           },
         },
       );
+      notifySuccess(`Aprobación de ${quote.code} registrada.`);
       onDone();
     } catch (e) {
       setError(messageOf(e));
@@ -663,10 +665,8 @@ function editableRules(data) {
 function RulesForm({ data }) {
   const [form, setForm] = useState(() => editableRules(data));
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useErrorNotice();
   function change(key, value) {
-    setSaved(false);
     setForm((f) => ({ ...f, [key]: value }));
   }
   async function save(e) {
@@ -681,7 +681,7 @@ function RulesForm({ data }) {
       }
       const response = await api.put(url + "/rules", payload);
       setForm(editableRules(response.data));
-      setSaved(true);
+      notifySuccess("Reglas guardadas.");
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -714,7 +714,6 @@ function RulesForm({ data }) {
         ))}
       </div>
       <div className="form-actions">
-        {saved && <span role="status">Reglas guardadas.</span>}
         <Button variant="primary" type="submit" busy={busy}>
           Guardar reglas
         </Button>
@@ -1093,6 +1092,9 @@ function Editor({ prepared, catalog }) {
             payload,
           )
         : await api.post(url + "/issue", payload);
+      notifySuccess(
+        `Cotización ${data.code} · R${data.revision} ${replacing ? "actualizada" : "emitida"}.`,
+      );
       navigate(url + "/" + data.quote_id, { replace: true });
     } catch (e) {
       setError(messageOf(e));

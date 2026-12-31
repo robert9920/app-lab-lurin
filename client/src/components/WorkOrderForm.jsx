@@ -1,6 +1,7 @@
 import useErrorNotice from "../hooks/useErrorNotice";
 import { useState } from "react";
 import { api, messageOf } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import { Button, Field, ErrorBox } from "./ui";
 export default function WorkOrderForm({ request, onDone }) {
   const [code, setCode] = useState(request.codigo_ot || ""),
@@ -21,6 +22,7 @@ export default function WorkOrderForm({ request, onDone }) {
       });
       onDone(r.data);
       setEditing(false);
+      notifySuccess("Orden de trabajo guardada.");
     } catch (e) {
       setError(messageOf(e));
     } finally {

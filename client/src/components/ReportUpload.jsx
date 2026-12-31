@@ -2,6 +2,7 @@ import FilePicker from "./FilePicker";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { useState } from "react";
 import { api, messageOf } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import { Button, Field, ErrorBox } from "./ui";
 export default function ReportUpload({ request, onDone }) {
   const [file, setFile] = useState(null),
@@ -24,6 +25,7 @@ export default function ReportUpload({ request, onDone }) {
       });
       setFile(null);
       e.target.reset();
+      notifySuccess("Informe cargado.");
       await onDone();
     } catch (e) {
       setError(messageOf(e));

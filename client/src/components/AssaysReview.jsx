@@ -1,6 +1,7 @@
 import { useState } from "react";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { api, messageOf } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import { Modal, Button, ErrorBox } from "./ui";
 
 export default function AssaysReview({ request, onDone, onClose }) {
@@ -52,6 +53,7 @@ export default function AssaysReview({ request, onDone, onClose }) {
         })),
       });
       onDone(data);
+      notifySuccess("Decisiones guardadas.");
       onClose();
     } catch (e) {
       setError(messageOf(e));

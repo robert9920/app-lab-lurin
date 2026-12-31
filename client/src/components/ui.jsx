@@ -1,5 +1,6 @@
 import { assayStatuses, countLabel } from "../services/statuses";
 import { useNetworkBusy } from "../services/api";
+import { dismissSuccess, useSuccessNotice } from "../services/notices";
 import {
   X,
   LoaderCircle,
@@ -9,6 +10,7 @@ import {
   ChevronDown,
   ChevronsUpDown,
   CircleAlert,
+  CircleCheck,
 } from "lucide-react";
 import { cloneElement, isValidElement, useId } from "react";
 import { createPortal } from "react-dom";
@@ -118,11 +120,28 @@ export function ErrorBox({ children: notice, inline = false }) {
         {notice.message}
       </small>
     );
+  return <FloatingNotice notice={notice} onClose={notice.dismiss} />;
+}
+// Mounted once for the whole application; see notifySuccess().
+export function SuccessNotice() {
+  const notice = useSuccessNotice();
+  return (
+    notice && (
+      <FloatingNotice success notice={notice} onClose={dismissSuccess} />
+    )
+  );
+}
+function FloatingNotice({ notice, onClose, success = false }) {
+  const Icon = success ? CircleCheck : CircleAlert;
   return createPortal(
-    <div key={notice.id} role="alert" className="error-box transient-error">
-      <CircleAlert size={22} aria-hidden="true" />
+    <div
+      key={notice.id}
+      role={success ? "status" : "alert"}
+      className={`error-box transient-error ${success ? "success-box" : ""}`}
+    >
+      <Icon size={22} aria-hidden="true" />
       <span>{notice.message}</span>
-      <button type="button" aria-label="Cerrar aviso" onClick={notice.dismiss}>
+      <button type="button" aria-label="Cerrar aviso" onClick={onClose}>
         <X size={18} />
       </button>
     </div>,

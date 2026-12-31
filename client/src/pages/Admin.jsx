@@ -2,6 +2,7 @@ import useErrorNotice from "../hooks/useErrorNotice";
 import { useEffect, useState, useCallback } from "react";
 import { Plus, Users, Building2, TestTubes } from "lucide-react";
 import { api, messageOf } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import { useSearchParams } from "react-router-dom";
 import SearchSelect from "../components/SearchSelect";
 import { filterAdminRows } from "../services/admin";
@@ -206,6 +207,11 @@ export default function Admin({ catalogOnly = false }) {
           payload,
         );
       }
+      notifySuccess(
+        modal === "password"
+          ? "Contraseña restablecida."
+          : `${{ users: "Usuario", organizations: "Empresa", catalog: "Ensayo" }[modal]}: ${form.id ? "cambios guardados" : "registro creado"}.`,
+      );
       setModal("");
       await refresh();
     } catch (e) {

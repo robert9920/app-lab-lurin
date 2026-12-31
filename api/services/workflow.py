@@ -213,6 +213,7 @@ def state_reason_projection(db, tasks):
             task["state_reason_at"] = None
 
 
+CANCELLED_MESSAGE = "Solicitud cancelada: "
 EDITABLE_STAGES = ("DRAFT", "WAITING_ASSAYS", "SUBMITTED", "OBSERVED", "APPROVED")
 WITHDRAWAL_STAGES = ("WAITING_ASSAYS", "SUBMITTED", "OBSERVED", "APPROVED")
 
@@ -289,11 +290,11 @@ def detail(db, user, rid):
         "name": r["project_name"] or r["project_id"],
         "organization_name": organization["name"],
     }
-    r["can_cancel"] = (
-        r["status"] != "DRAFT"
-        and r["request_status"] == "CREATED"
-        and (client_request(user, r) or "QUOTER" in user["roles"])
-    )
+    open_request = r["status"] != "DRAFT" and r["request_status"] == "CREATED"
+    author_only = client_request(user, r) and "QUOTER" not in user["roles"]
+    # After the quote is accepted only Comercial cancels.
+    r["cancel_blocked"] = open_request and author_only and quotes.has_approved_quote(db, rid)
+    r["can_cancel"] = open_request and (author_only or "QUOTER" in user["roles"]) and not r["cancel_blocked"]
     r["can_observe"] = (
         r["request_status"] == "CREATED" and r["status"] == "SUBMITTED" and "QUOTER" in user["roles"]
     )
@@ -356,6 +357,19 @@ def detail(db, user, rid):
         id=rid,
         staff=is_staff(user) and (not technical_only(user) or bool(owned)),
     )
+    if r["request_status"] == "CANCELLED":
+        r["cancellation"] = next(
+            (
+                {
+                    "reason": a["message"].removeprefix(CANCELLED_MESSAGE),
+                    "author": a["actor_name"],
+                    "at": a["created_at"],
+                }
+                for a in r["activity"]
+                if a["kind"] == "EVENT" and a["message"].startswith(CANCELLED_MESSAGE)
+            ),
+            None,
+        )
     if technical_only(user) and not client_view:
         r["tasks"] = [t for t in r["tasks"] if t["technician_id"] == user["id"]]
         sample_ids = {t["sample_id"] for t in r["tasks"]}
@@ -781,6 +795,13 @@ def action(db, user, rid, data):
             raise AppError(403, "Solo el autor o Comercial pueden cancelar la solicitud.")
         if not data.reason:
             raise AppError(400, "Indica el motivo de cancelación.")
+        # The locked request row also serializes the approval of its quote.
+        if "QUOTER" not in user["roles"] and quotes.has_approved_quote(db, rid):
+            raise AppError(
+                409,
+                "La cotización ya fue aprobada, así que no puedes cancelar la solicitud. "
+                "Comunícate con el área comercial.",
+            )
         cancelled = rows(
             db,
             "UPDATE ensayos_muestra a SET estado_ensayo='CANCELLED' FROM muestras s "
@@ -799,7 +820,7 @@ def action(db, user, rid, data):
             )
         execute(db, "UPDATE solicitudes SET estado_general='CANCELLED' WHERE id=:id", id=rid)
         touch(db, rid)
-        audit(db, user, "Solicitud cancelada: " + data.reason, rid, {"reason": data.reason}, internal=False)
+        audit(db, user, CANCELLED_MESSAGE + data.reason, rid, {"reason": data.reason}, internal=False)
         return
     if data.action == "reject":
         raise AppError(409, "Usa Cancelar solicitud o revisa los ensayos individualmente.")

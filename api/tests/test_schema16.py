@@ -548,3 +548,58 @@ def test_closing_names_only_what_is_missing(db, users):
         u=users["jefe"]["id"],
     )
     assert get_json(close())["request_status"] == "CLOSED"
+
+
+def cancel(headers, rid, reason):
+    body = {"version": read(headers, rid)["version"], "action": "cancel", "reason": reason}
+    return invoke("actions", "POST", body, route={"rid": rid}, headers=headers)
+
+
+def test_author_cancels_only_before_the_quote_is_approved(db, users, quoter):  # noqa: F811
+    owner, request = sent_request(db, users)
+    rid = approve_all(quoter, request)["id"]
+    emit(quoter, rid)
+    pending = read(owner, rid)
+    assert pending["can_cancel"] and not pending["cancel_blocked"] and "cancellation" not in pending
+    assert [cancel(owner, rid, reason).status_code for reason in ("", "   ")] == [400, 400]
+    savepoint = db.begin_nested()
+    assert get_json(cancel(owner, rid, "Cambio de alcance"))["request_status"] == "CANCELLED"
+    savepoint.rollback()
+    get_json(decide(owner, rid, pending["quote"]["revisions"][0]))
+
+    def blocked():
+        seen = read(owner, rid)
+        response = cancel(owner, rid, "Ya no lo necesito")
+        assert response.status_code == 409 and "Comercial" in json.loads(response.get_body())["error"].title()
+        return seen["cancel_blocked"] and not seen["can_cancel"]
+
+    assert blocked()
+    # A later revision, still pending or rejected, does not give the option back.
+    data = quote_payload(prepared(quoter, rid))
+    series = read(quoter, rid)["quote"]
+    data.update(quote_id=series["id"], previous_revision=1)
+    data["header"].update(mass_per_sample="5")
+    view = get_json(post(quoter, "calculate_quote", data))
+    get_json(post(quoter, "issue_quote", issue_payload(data, view)))
+    latest = read(owner, rid)["quote"]["revisions"][0]
+    assert latest["revision"] == 2 and latest["approval_status"] == "PENDING" and blocked()
+    get_json(decide(owner, rid, latest, "REJECTED", reason="Precio"))
+    assert blocked()
+    # Comercial keeps the option, always with its reason.
+    commercial = read(quoter, rid)
+    assert commercial["can_cancel"] and not commercial["cancel_blocked"]
+    assert cancel(quoter, rid, " ").status_code == 400
+    get_json(cancel(quoter, rid, "Desistimiento acordado: ver correo"))
+    seen = read(owner, rid)["cancellation"]
+    assert seen["reason"] == "Desistimiento acordado: ver correo"
+    assert seen["author"] == "Cotizador de prueba" and seen["at"]
+
+
+def test_commercial_evidence_also_blocks_the_author(db, users, quoter):  # noqa: F811
+    owner, request = sent_request(db, users)
+    rid = approve_all(quoter, request)["id"]
+    issued = emit(quoter, rid)
+    item = read(quoter, rid)["quote"]["revisions"][0]
+    get_json(record(quoter, issued["quote_id"], item, pdf()))
+    assert read(owner, rid)["cancel_blocked"]
+    assert cancel(owner, rid, "Ya no lo necesito").status_code == 409

@@ -1,5 +1,14 @@
 # Verificación del esquema 16
 
+## Confirmaciones de 3 segundos y cancelación de solicitudes
+
+En local, con PostgreSQL 17 aislado y datos ficticios. No cambia el esquema.
+
+- **Backend.** Pasaron 148 pruebas y Ruff. Las dos nuevas comprueban que el autor cancela con motivo antes de aprobar la cotización, el rechazo sin motivo o solo con espacios, el bloqueo tras aprobar él o Comercial con evidencia (también con una revisión posterior pendiente o rechazada) y que Comercial conserva la opción con motivo.
+- **Frontend.** Pasaron Prettier, ESLint, 37 pruebas y la compilación de Vite.
+- **Chrome con Playwright,** contra Functions con `lab_runtime`: 23 comprobaciones correctas con cliente, Comercial, jefatura y administración, en escritorio y móvil. La confirmación aparece una sola vez, sigue visible al pasar del formulario a la ficha y desaparece a los 3,5 s. El motivo de cancelación se ve arriba de la ficha y en Historial.
+- **Pendiente en el entorno real.** Publicar api y client.
+
 ## Avisos de error visibles y limpieza que conserva las cotizaciones directas
 
 En local, con PostgreSQL 17 aislado y datos ficticios. No cambia el esquema.

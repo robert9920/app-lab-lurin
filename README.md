@@ -11,7 +11,7 @@ Desde la versión 15, aplica [SQL 14](sql/14_comercial_aprobacion_cotizaciones.s
 | Acción | Quién |
 |---|---|
 | Aprobar, rechazar u observar ensayos y solicitudes | Comercial (`QUOTER`, antes «Cotizador») |
-| Cancelar una solicitud, con motivo | Su autor o Comercial |
+| Cancelar una solicitud, con motivo | Su autor, hasta que se aprueba una cotización; Comercial, siempre que esté abierta |
 | Recibir, registrar OT, asignar, cancelar un ensayo, cerrar | Jefatura |
 | Editar el catálogo de ensayos | Administración y jefatura |
 
@@ -289,7 +289,7 @@ Solicitudes/Recepción/Trabajo/Informes muestran solicitante y empresa a ADMIN/M
 
 Coordenadas opcionales e independientes: este `100000 ≤ valor < 1000000`, norte `1000000 ≤ valor < 10000000`, números finitos con decimales permitidos. Es validación de formato, no de posición, zona ni datum. Se guardan en muestras, no en solicitudes; el reinicio autorizado no migra coordenadas antiguas. Profundidad cero sigue siendo válida y es independiente de esta regla.
 
-`Loading` distingue carga de vacío y error; `NetworkLoading` indica consultas y descargas en curso. Los listados conservan sus datos mientras se actualizan. Los controles de envío usan `busy` para impedir envíos duplicados. Los avisos de error usan `useErrorNotice` y `ErrorBox`: flotan arriba de la ventana, sobre cabecera y modales, en cualquier posición de la página; duran 10 segundos más 500 ms de desvanecimiento y se pueden cerrar antes; un nuevo error idéntico reinicia el plazo. Solo los mensajes de celda (`inline`) permanecen junto a su campo. Las marcas de campos inválidos permanecen hasta corregirse. El estado de fallo de una consulta se conserva separado del aviso: desaparecer no inicia otra carga. Los selectores y consultas recuperables permiten reintentar.
+`Loading` distingue carga de vacío y error; `NetworkLoading` indica consultas y descargas en curso. Los listados conservan sus datos mientras se actualizan. Los controles de envío usan `busy` para impedir envíos duplicados. Los avisos de error usan `useErrorNotice` y `ErrorBox`: flotan arriba de la ventana, sobre cabecera y modales, en cualquier posición de la página; duran 10 segundos más 500 ms de desvanecimiento y se pueden cerrar antes; un nuevo error idéntico reinicia el plazo. Solo los mensajes de celda (`inline`) permanecen junto a su campo. Las acciones completadas se confirman en el mismo lugar, en verde, durante 3 segundos (`notifySuccess`); el aviso se conserva al cambiar de pantalla y el autoguardado no lo usa. Las marcas de campos inválidos permanecen hasta corregirse. El estado de fallo de una consulta se conserva separado del aviso: desaparecer no inicia otra carga. Los selectores y consultas recuperables permiten reintentar.
 
 ### Cabecera y controles numéricos
 
@@ -299,7 +299,7 @@ La cabecera muestra el nombre completo registrado y la empresa debajo, sin etiqu
 
 ### Cancelar y cerrar solicitudes
 
-El autor CLIENT o Comercial (QUOTER) puede enviar `POST /requests/{rid}/actions` con `{version, action: "cancel", reason}`. El motivo es obligatorio. Se bloquea la solicitud y se cancela en una transacción todo ensayo abierto no rechazado; se conservan completados, rechazos, responsables, fechas, informes e historial. Los demás roles no pueden cancelar solicitudes. DRAFT permanece exclusivo de su autor, incluso cancelado. No hay reapertura.
+El autor CLIENT o Comercial (QUOTER) puede enviar `POST /requests/{rid}/actions` con `{version, action: "cancel", reason}`. El motivo es obligatorio. Desde que se aprueba cualquier revisión de su cotización (por el cliente o por Comercial con evidencia), el autor ya no puede cancelar: recibe 409 y la ficha le indica que contacte al área comercial, aunque exista una revisión posterior pendiente o rechazada. Comercial conserva la opción. El motivo, el autor y la fecha quedan en Historial y se muestran arriba de la ficha (`cancellation`). Se bloquea la solicitud y se cancela en una transacción todo ensayo abierto no rechazado; se conservan completados, rechazos, responsables, fechas, informes e historial. Los demás roles no pueden cancelar solicitudes. DRAFT permanece exclusivo de su autor, incluso cancelado. No hay reapertura.
 
 Cancelar impide edición, recepción, revisión, reenvío, OT, carga de nuevos PDF, comentarios y ejecución; no impide consulta autorizada ni descargas o impresión. La solicitud sale de recepción y carga operativa. La antigua acción global reject devuelve409 para indicar Cancelar solicitud o revisión individual; el rechazo de un ensayo no cancela la solicitud.
 
@@ -422,68 +422,68 @@ Escala central: --text-brand = 11px; --text-tiny = 12px; --text-small = 13px; --
 | `.empty` | General | `--text-control` | 14px | [706](client/src/styles.css#L706) |
 | `.workspace-footer` | General | `--text-tiny` | 12px | [722](client/src/styles.css#L722) |
 | `.error-box` | General | `--text-subheading` | 16px | [745](client/src/styles.css#L745) |
-| `.notice` | General | `--text-control` | 14px | [781](client/src/styles.css#L781) |
-| `.filter-bar > select` | General | `--text-control` | 14px | [804](client/src/styles.css#L804) |
-| `.pagination` | General | `--text-small` | 13px | [812](client/src/styles.css#L812) |
-| `.field > span, .field-label` | General | `--text-small` | 13px | [827](client/src/styles.css#L827) |
-| `.form-actions > span, .form-actions > [role="status"]` | General | `--text-control` | 14px | [859](client/src/styles.css#L859) |
-| `.back-link` | General | `--text-small` | 13px | [867](client/src/styles.css#L867) |
-| `.steps button` | General | `--text-control` | 14px | [881](client/src/styles.css#L881) |
-| `.sample-editor header` | General | `--text-control` | 14px | [912](client/src/styles.css#L912) |
-| `.assay-chips label` | General | `--text-small` | 13px | [921](client/src/styles.css#L921) |
-| `.request-overview small` | General | `--text-tiny` | 12px | [953](client/src/styles.css#L953) |
-| `.request-overview b` | General | `--text-control` | 14px | [959](client/src/styles.css#L959) |
-| `.tabs button` | General | `--text-control` | 14px | [979](client/src/styles.css#L979) |
-| `.detail-columns p` | General | `--text-control` | 14px | [1000](client/src/styles.css#L1000) |
-| `dl` | General | `--text-control` | 14px | [1007](client/src/styles.css#L1007) |
-| `.next-step p` | General | `--text-small` | 13px | [1026](client/src/styles.css#L1026) |
-| `.comment` | General | `--text-small` | 13px | [1032](client/src/styles.css#L1032) |
-| `.check-label` | General | `--text-control` | 14px | [1046](client/src/styles.css#L1046) |
-| `.document-hero p` | General | `--text-control` | 14px | [1058](client/src/styles.css#L1058) |
-| `.document-row` | General | `--text-small` | 13px | [1074](client/src/styles.css#L1074) |
-| `.list-row, .issue` | General | `--text-control` | 14px | [1097](client/src/styles.css#L1097) |
-| `.list-row p` | General | `--text-small` | 13px | [1102](client/src/styles.css#L1102) |
-| `.timeline-item` | General | `--text-control` | 14px | [1119](client/src/styles.css#L1119) |
-| `.activation h1` | General | `--text-title-small` | 27px | [1192](client/src/styles.css#L1192) |
-| `.login-story h1` | General | `--text-hero` | 56px | [1230](client/src/styles.css#L1230) |
-| `.login-story p` | General | `--text-body` | 15px | [1238](client/src/styles.css#L1238) |
-| `.story-track` | General | `--text-tiny` | 12px | [1245](client/src/styles.css#L1245) |
-| `.login-story footer` | General | `--text-small` | 13px | [1252](client/src/styles.css#L1252) |
-| `.login-form h2` | General | `--text-metric` | 29px | [1265](client/src/styles.css#L1265) |
-| `.login-form p` | General | `--text-control` | 14px | [1270](client/src/styles.css#L1270) |
-| `.login-security` | General | `--text-tiny` | 12px | [1289](client/src/styles.css#L1289) |
-| `.stat-card span` | `@media (max-width: 1200px)` | `--text-tiny` | 12px | [1349](client/src/styles.css#L1349) |
-| `h1` | `@media (max-width: 800px)` | `--text-title-small` | 27px | [1397](client/src/styles.css#L1397) |
-| `.welcome-banner h2` | `@media (max-width: 800px)` | `--text-title-small` | 27px | [1413](client/src/styles.css#L1413) |
-| `.steps button` | `@media (max-width: 800px)` | `--text-tiny` | 12px | [1424](client/src/styles.css#L1424) |
-| `.login-story h1` | `@media (max-width: 800px)` | `--text-hero-small` | 36px | [1454](client/src/styles.css#L1454) |
-| `.chart-legend` | General | `--text-control` | 14px | [1514](client/src/styles.css#L1514) |
-| `.history-entry pre` | General | `--text-control` | 14px | [1578](client/src/styles.css#L1578) |
-| `.portal-header .brand span` | General | `--text-brand` | 11px | [1743](client/src/styles.css#L1743) |
-| `.workspace-nav a` | General | `--text-control` | 14px | [1760](client/src/styles.css#L1760) |
-| `.sample-matrix th` | General | `--text-small` | 13px | [1944](client/src/styles.css#L1944) |
-| `.sample-matrix textarea` | General | `--text-control` | 14px | [2025](client/src/styles.css#L2025) |
-| `.assay-column .assay-name` | General | `--text-tiny` | 12px | [2049](client/src/styles.css#L2049) |
-| `.assay-column .assay-method` | General | `--text-brand` | 11px | [2056](client/src/styles.css#L2056) |
-| `.portal-header .user-block b` | `@media (max-width: 600px)` | `--text-small` | 13px | [2276](client/src/styles.css#L2276) |
-| `.portal-header .user-block small` | `@media (max-width: 600px)` | `--text-tiny` | 12px | [2279](client/src/styles.css#L2279) |
-| `.steps button` | `@media (max-width: 600px)` | `--text-small` | 13px | [2293](client/src/styles.css#L2293) |
-| `.portal-header .brand span` | General | `--text-brand` | 11px | [2335](client/src/styles.css#L2335) |
-| `.workspace footer` | General | `--text-tiny` | 12px | [2338](client/src/styles.css#L2338) |
-| `.table-scroll thead th` | General | `--text-control` | 14px | [2383](client/src/styles.css#L2383) |
-| `.external-service` | General | `--text-small` | 13px | [2442](client/src/styles.css#L2442) |
-| `.loading-state` | General | `--text-control` | 14px | [2498](client/src/styles.css#L2498) |
-| `.select-clear` | General | `--text-heading` | 20px | [2531](client/src/styles.css#L2531) |
-| `.select-popover [role="option"]` | General | `--text-control` | 14px | [2551](client/src/styles.css#L2551) |
-| `.select-popover p` | General | `--text-small` | 13px | [2567](client/src/styles.css#L2567) |
-| `.work-hint` | General | `--text-small` | 13px | [2660](client/src/styles.css#L2660) |
-| `.numeric-buttons button` | General | `--text-control` | 14px | [2736](client/src/styles.css#L2736) |
-| `.economic-stats .stat-card strong` | General | `--text-title` | 32px | [3126](client/src/styles.css#L3126) |
-| `.income-months strong` | General | `--text-small` | 13px | [3138](client/src/styles.css#L3138) |
-| `.photo-sample dt` | General | `--text-small` | 13px | [3254](client/src/styles.css#L3254) |
-| `.sample-toolbar` | General | `--text-control` | 14px | [3329](client/src/styles.css#L3329) |
-| `.quote-flag` | General | `--text-small` | 13px | [3430](client/src/styles.css#L3430) |
-| `.password-rules li` | General | `--text-control` | 14px | [3458](client/src/styles.css#L3458) |
+| `.notice` | General | `--text-control` | 14px | [785](client/src/styles.css#L785) |
+| `.filter-bar > select` | General | `--text-control` | 14px | [808](client/src/styles.css#L808) |
+| `.pagination` | General | `--text-small` | 13px | [816](client/src/styles.css#L816) |
+| `.field > span, .field-label` | General | `--text-small` | 13px | [831](client/src/styles.css#L831) |
+| `.form-actions > span, .form-actions > [role="status"]` | General | `--text-control` | 14px | [863](client/src/styles.css#L863) |
+| `.back-link` | General | `--text-small` | 13px | [871](client/src/styles.css#L871) |
+| `.steps button` | General | `--text-control` | 14px | [885](client/src/styles.css#L885) |
+| `.sample-editor header` | General | `--text-control` | 14px | [916](client/src/styles.css#L916) |
+| `.assay-chips label` | General | `--text-small` | 13px | [925](client/src/styles.css#L925) |
+| `.request-overview small` | General | `--text-tiny` | 12px | [957](client/src/styles.css#L957) |
+| `.request-overview b` | General | `--text-control` | 14px | [963](client/src/styles.css#L963) |
+| `.tabs button` | General | `--text-control` | 14px | [983](client/src/styles.css#L983) |
+| `.detail-columns p` | General | `--text-control` | 14px | [1004](client/src/styles.css#L1004) |
+| `dl` | General | `--text-control` | 14px | [1011](client/src/styles.css#L1011) |
+| `.next-step p` | General | `--text-small` | 13px | [1030](client/src/styles.css#L1030) |
+| `.comment` | General | `--text-small` | 13px | [1036](client/src/styles.css#L1036) |
+| `.check-label` | General | `--text-control` | 14px | [1050](client/src/styles.css#L1050) |
+| `.document-hero p` | General | `--text-control` | 14px | [1062](client/src/styles.css#L1062) |
+| `.document-row` | General | `--text-small` | 13px | [1078](client/src/styles.css#L1078) |
+| `.list-row, .issue` | General | `--text-control` | 14px | [1101](client/src/styles.css#L1101) |
+| `.list-row p` | General | `--text-small` | 13px | [1106](client/src/styles.css#L1106) |
+| `.timeline-item` | General | `--text-control` | 14px | [1123](client/src/styles.css#L1123) |
+| `.activation h1` | General | `--text-title-small` | 27px | [1196](client/src/styles.css#L1196) |
+| `.login-story h1` | General | `--text-hero` | 56px | [1234](client/src/styles.css#L1234) |
+| `.login-story p` | General | `--text-body` | 15px | [1242](client/src/styles.css#L1242) |
+| `.story-track` | General | `--text-tiny` | 12px | [1249](client/src/styles.css#L1249) |
+| `.login-story footer` | General | `--text-small` | 13px | [1256](client/src/styles.css#L1256) |
+| `.login-form h2` | General | `--text-metric` | 29px | [1269](client/src/styles.css#L1269) |
+| `.login-form p` | General | `--text-control` | 14px | [1274](client/src/styles.css#L1274) |
+| `.login-security` | General | `--text-tiny` | 12px | [1293](client/src/styles.css#L1293) |
+| `.stat-card span` | `@media (max-width: 1200px)` | `--text-tiny` | 12px | [1353](client/src/styles.css#L1353) |
+| `h1` | `@media (max-width: 800px)` | `--text-title-small` | 27px | [1401](client/src/styles.css#L1401) |
+| `.welcome-banner h2` | `@media (max-width: 800px)` | `--text-title-small` | 27px | [1417](client/src/styles.css#L1417) |
+| `.steps button` | `@media (max-width: 800px)` | `--text-tiny` | 12px | [1428](client/src/styles.css#L1428) |
+| `.login-story h1` | `@media (max-width: 800px)` | `--text-hero-small` | 36px | [1458](client/src/styles.css#L1458) |
+| `.chart-legend` | General | `--text-control` | 14px | [1518](client/src/styles.css#L1518) |
+| `.history-entry pre` | General | `--text-control` | 14px | [1582](client/src/styles.css#L1582) |
+| `.portal-header .brand span` | General | `--text-brand` | 11px | [1747](client/src/styles.css#L1747) |
+| `.workspace-nav a` | General | `--text-control` | 14px | [1764](client/src/styles.css#L1764) |
+| `.sample-matrix th` | General | `--text-small` | 13px | [1948](client/src/styles.css#L1948) |
+| `.sample-matrix textarea` | General | `--text-control` | 14px | [2029](client/src/styles.css#L2029) |
+| `.assay-column .assay-name` | General | `--text-tiny` | 12px | [2053](client/src/styles.css#L2053) |
+| `.assay-column .assay-method` | General | `--text-brand` | 11px | [2060](client/src/styles.css#L2060) |
+| `.portal-header .user-block b` | `@media (max-width: 600px)` | `--text-small` | 13px | [2280](client/src/styles.css#L2280) |
+| `.portal-header .user-block small` | `@media (max-width: 600px)` | `--text-tiny` | 12px | [2283](client/src/styles.css#L2283) |
+| `.steps button` | `@media (max-width: 600px)` | `--text-small` | 13px | [2297](client/src/styles.css#L2297) |
+| `.portal-header .brand span` | General | `--text-brand` | 11px | [2339](client/src/styles.css#L2339) |
+| `.workspace footer` | General | `--text-tiny` | 12px | [2342](client/src/styles.css#L2342) |
+| `.table-scroll thead th` | General | `--text-control` | 14px | [2387](client/src/styles.css#L2387) |
+| `.external-service` | General | `--text-small` | 13px | [2446](client/src/styles.css#L2446) |
+| `.loading-state` | General | `--text-control` | 14px | [2502](client/src/styles.css#L2502) |
+| `.select-clear` | General | `--text-heading` | 20px | [2535](client/src/styles.css#L2535) |
+| `.select-popover [role="option"]` | General | `--text-control` | 14px | [2555](client/src/styles.css#L2555) |
+| `.select-popover p` | General | `--text-small` | 13px | [2571](client/src/styles.css#L2571) |
+| `.work-hint` | General | `--text-small` | 13px | [2664](client/src/styles.css#L2664) |
+| `.numeric-buttons button` | General | `--text-control` | 14px | [2743](client/src/styles.css#L2743) |
+| `.economic-stats .stat-card strong` | General | `--text-title` | 32px | [3133](client/src/styles.css#L3133) |
+| `.income-months strong` | General | `--text-small` | 13px | [3145](client/src/styles.css#L3145) |
+| `.photo-sample dt` | General | `--text-small` | 13px | [3261](client/src/styles.css#L3261) |
+| `.sample-toolbar` | General | `--text-control` | 14px | [3336](client/src/styles.css#L3336) |
+| `.quote-flag` | General | `--text-small` | 13px | [3445](client/src/styles.css#L3445) |
+| `.password-rules li` | General | `--text-control` | 14px | [3473](client/src/styles.css#L3473) |
 
 Regenerar este inventario después de cambiar CSS: `node scripts/export_typography.mjs` (requiere las dependencias instaladas de client). Las fuentes del PDF son independientes: `api/services/documents.py`, función `render_labels`; no se cambian con el CSS web.
 <!-- TYPOGRAPHY:END -->

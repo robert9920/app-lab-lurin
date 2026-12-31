@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { getEditor, forgetEditor } from "../services/editorSession";
 import { useEffect, useState } from "react";
 import { api, messageOf } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import { Badge, Button, Field, ErrorBox, labels } from "./ui";
 export default function ReceptionForm({ request, onDone }) {
   const { user } = useAuth();
@@ -121,6 +122,7 @@ export default function ReceptionForm({ request, onDone }) {
       await syncPhotos(request.id, photos, batch.id, selected, setProgress);
       forgetEditor(editor);
       onDone(batch.data);
+      notifySuccess("Recepción guardada.");
     } catch (e) {
       setError(e.response ? messageOf(e) : e.message);
     } finally {

@@ -880,7 +880,7 @@ def export_openapi():
                 )
             if route == "requests/{rid}/actions":
                 op["description"] = (
-                    "Las acciones legacy approve y reject devuelven 409. Usar /assays/review o cancel con motivo. submit exige declaración completa (incluidas muestras), admitiendo muestras sin ensayos. Un DRAFT no puede cancelarse. Cancelación por autor CLIENT o MANAGER: versión, transacción, conserva completados/rechazados e informes. close exige MANAGER, al menos un completado, muestras definidas, trabajo resuelto e informe. Canceladas/cerradas sin escrituras."
+                    "Las acciones legacy approve y reject devuelven 409. Usar /assays/review o cancel con motivo. submit exige declaración completa (incluidas muestras), admitiendo muestras sin ensayos. Un DRAFT no puede cancelarse. Cancelación por el autor CLIENT, hasta que se aprueba alguna revisión de su cotización (después 409), o por QUOTER: versión, motivo, transacción, conserva completados/rechazados e informes. close exige MANAGER, al menos un completado, muestras definidas, trabajo resuelto e informe. Canceladas/cerradas sin escrituras."
                 )
             if route == "requests" and method == "post":
                 op["description"] = (
@@ -1129,6 +1129,19 @@ def export_openapi():
                                         "enum": ["CREATED", "CANCELLED", "CLOSED"]
                                     },
                                     "can_cancel": {"type": "boolean"},
+                                    "cancel_blocked": {
+                                        "type": "boolean",
+                                        "description": "El autor ya no puede cancelar porque su cotización fue aprobada. Comercial conserva la opción.",
+                                    },
+                                    "cancellation": {
+                                        "type": ["object", "null"],
+                                        "description": "Solo en solicitudes canceladas: último motivo registrado en el historial.",
+                                        "properties": {
+                                            "reason": {"type": "string"},
+                                            "author": {"type": ["string", "null"]},
+                                            "at": {"type": "string", "format": "date-time"},
+                                        },
+                                    },
                                     "assay_counts": {
                                         "type": "object",
                                         "properties": {

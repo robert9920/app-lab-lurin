@@ -1,6 +1,7 @@
 import { useState } from "react";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { api, messageOf } from "../services/api";
+import { notifySuccess } from "../services/notices";
 import { Badge, Button, ErrorBox } from "./ui";
 
 export default function AssayReviewState({
@@ -21,6 +22,7 @@ export default function AssayReviewState({
         { version: request.version, task_ids: [task.id] },
       );
       onDone(data);
+      notifySuccess("Ensayo solicitado nuevamente.");
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -38,6 +40,7 @@ export default function AssayReviewState({
         { version: request.version },
       );
       onDone(data);
+      notifySuccess("Ensayo retirado de la solicitud.");
     } catch (e) {
       setError(messageOf(e));
     } finally {

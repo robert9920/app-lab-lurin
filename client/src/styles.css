@@ -748,6 +748,10 @@ progress::-webkit-progress-value {
   box-shadow: 0 12px 40px #3a0a1470;
   pointer-events: auto;
 }
+.success-box {
+  background: #17693f;
+  box-shadow: 0 12px 40px #0a3a2070;
+}
 .error-box > svg {
   flex-shrink: 0;
 }
@@ -2690,6 +2694,9 @@ body.resizing-columns {
 .transient-error {
   animation: error-disappear 500ms ease 10s forwards;
 }
+.success-box {
+  animation-delay: 3s;
+}
 @keyframes error-disappear {
   from {
     opacity: 1;
@@ -3421,6 +3428,14 @@ fieldset.request-form {
   border: 1px solid #ecd49a;
   border-radius: .75rem;
   background: #fff8e6;
+}
+.cancelled-banner {
+  border-color: #e7b4b1;
+  background: #fff0ef;
+}
+.cancelled-banner > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .notice-line { color: #7a4d06; }
 .quote-flag {
