@@ -166,10 +166,7 @@ def requests(db, req):
         "q": "%" + req.params.get("q", "")[:150] + "%",
         "project": req.params.get("project", ""),
     }
-    where = (
-        SCOPE
-        + " AND (:project='' OR r.proyecto_id::text=:project) AND (r.codigo ILIKE :q OR r.proyecto_id ILIKE :q)"
-    )
+    where = SCOPE + " AND (:project='' OR r.proyecto_id::text=:project) AND r.codigo ILIKE :q"
     extra = []
     request_state_filter(req, extra, params)
     lifecycle_filter(req, extra, params)

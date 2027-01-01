@@ -1,4 +1,4 @@
-import RequestSearch from "../components/RequestSearch";
+import FilterInput from "../components/FilterInput";
 import { assayStatuses } from "../services/statuses";
 import useErrorNotice from "../hooks/useErrorNotice";
 import SearchSelect from "../components/SearchSelect";
@@ -9,7 +9,7 @@ import { peekRead, api, messageOf } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import {
   PageHead,
-  ClearFilters,
+  FilterPanel,
   Field,
   ErrorBox,
   Loading,
@@ -29,7 +29,6 @@ export default function WorkPage() {
     [error, setError] = useErrorNotice(),
     [revision, setRevision] = useState(0),
     [loading, setLoading] = useState(true);
-  const [filterEpoch, setFilterEpoch] = useState(0);
   const [sort, setSort] = useUrlSort();
   const showTechnicians = user.roles.some((r) =>
     ["ADMIN", "MANAGER"].includes(r),
@@ -84,73 +83,66 @@ export default function WorkPage() {
       />
       <ErrorBox>{error}</ErrorBox>
       <div className="listing-layout work-listing">
-        <aside className="card form-card filters-panel">
-          <details open>
-            <summary>Filtros</summary>
-            <div className="filter-actions">
-              <ClearFilters
-                setParams={setParams}
-                onClear={() => setFilterEpoch((n) => n + 1)}
-              />
-            </div>
-            <div className="form-grid" key={filterEpoch}>
-              <Field label="Solicitud (código)">
-                <RequestSearch
-                  placeholder="Código de solicitud"
-                  value={params.get("request_q") || ""}
-                  onChange={(v) => filter("request_q", v)}
+        <FilterPanel params={params} setParams={setParams}>
+          <Field label="Buscar por código">
+            <FilterInput
+              placeholder="Código de solicitud"
+              maxLength={150}
+              value={params.get("request_q") || ""}
+              onChange={(v) => filter("request_q", v)}
+            />
+          </Field>
+          {[
+            ["project", "Proyecto", options.projects],
+            [
+              "technician",
+              "Técnico",
+              [
+                { id: "unassigned", name: "Sin asignar" },
+                ...options.technicians,
+              ],
+            ],
+            ["assay", "Tipo de ensayo", options.catalog],
+            ["assay_status", "Estado Ensayo", assayStatuses],
+            [
+              "metric",
+              "Programación",
+              [
+                { id: "open", name: "Abiertos" },
+                { id: "overdue", name: "Vencidos" },
+                { id: "upcoming", name: "Por vencer" },
+                { id: "undated", name: "Sin fecha" },
+                // Only for links saved before the Técnico filter replaced it.
+                ...(params.get("metric") === "unassigned"
+                  ? [{ id: "unassigned", name: "Sin asignar" }]
+                  : []),
+              ],
+            ],
+          ]
+            .filter(
+              ([key]) =>
+                key !== "technician" ||
+                user.roles.some((r) => ["ADMIN", "MANAGER"].includes(r)),
+            )
+            .map(([key, label, items]) => (
+              <Field key={key} label={label}>
+                <SearchSelect
+                  multiple={key === "assay_status"}
+                  value={params.get(key) || ""}
+                  onChange={(v) => filter(key, v)}
+                  options={items}
                 />
               </Field>
-              {[
-                ["project", "Proyecto", options.projects],
-                [
-                  "technician",
-                  "Técnico",
-                  [
-                    { id: "unassigned", name: "Sin asignar" },
-                    ...options.technicians,
-                  ],
-                ],
-                ["assay", "Tipo de ensayo", options.catalog],
-                ["assay_status", "Estado Ensayo", assayStatuses],
-                [
-                  "metric",
-                  "Carga",
-                  [
-                    { id: "open", name: "Carga abierta" },
-                    { id: "overdue", name: "Vencidos" },
-                    { id: "unassigned", name: "Sin asignar" },
-                    { id: "undated", name: "Sin fecha" },
-                    { id: "upcoming", name: "Próximos vencimientos" },
-                  ],
-                ],
-              ]
-                .filter(
-                  ([key]) =>
-                    key !== "technician" ||
-                    user.roles.some((r) => ["ADMIN", "MANAGER"].includes(r)),
-                )
-                .map(([key, label, items]) => (
-                  <Field key={key} label={label}>
-                    <SearchSelect
-                      multiple={key === "assay_status"}
-                      value={params.get(key) || ""}
-                      onChange={(v) => filter(key, v)}
-                      options={items}
-                    />
-                  </Field>
-                ))}
-              <RequesterFilters params={params} filter={filter} view="work" />
-              {params.get("request") && (
-                <Field label="Solicitud seleccionada">
-                  <button className="btn" onClick={() => filter("request", "")}>
-                    Quitar filtro de solicitud
-                  </button>
-                </Field>
-              )}
-            </div>
-          </details>
-        </aside>
+            ))}
+          <RequesterFilters params={params} filter={filter} view="work" />
+          {params.get("request") && (
+            <Field label="Solicitud seleccionada">
+              <button className="btn" onClick={() => filter("request", "")}>
+                Quitar filtro de solicitud
+              </button>
+            </Field>
+          )}
+        </FilterPanel>
         <section className="card form-card results-panel" aria-busy={loading}>
           {loading && (
             <Loading>

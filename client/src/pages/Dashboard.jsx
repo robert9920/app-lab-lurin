@@ -1,4 +1,4 @@
-import RequestSearch from "../components/RequestSearch";
+import FilterInput, { DateFilters } from "../components/FilterInput";
 import { peekRead } from "../services/api";
 import {
   assayStatuses,
@@ -15,7 +15,7 @@ import { api, messageOf } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import {
   PageHead,
-  ClearFilters,
+  FilterPanel,
   Loading,
   RequestBadges,
   ReceptionBadges,
@@ -35,7 +35,8 @@ export function Pager({ data, params, setParams }) {
   return (
     <nav className="pager" aria-label="Paginación">
       <span>
-        {data.total} registros · Página {data.page}
+        {data.total} {data.total === 1 ? "registro" : "registros"} · Página{" "}
+        {data.page}
       </span>
       <Button
         disabled={data.page <= 1}
@@ -73,7 +74,6 @@ export function RequestList({ mode = "requests" }) {
     [error, setError] = useErrorNotice(),
     [projects, setProjects] = useState([]),
     [loading, setLoading] = useState(true);
-  const [filterEpoch, setFilterEpoch] = useState(0);
   const [sort, setSort] = useUrlSort();
   const reception = mode === "reception";
   const queryParams = new URLSearchParams(params);
@@ -145,92 +145,73 @@ export function RequestList({ mode = "requests" }) {
       </PageHead>
       <ErrorBox>{error}</ErrorBox>
       <div className="listing-layout">
-        <aside className="card form-card filters-panel">
-          <details open>
-            <summary>Filtros</summary>
-            <div className="filter-actions">
-              <ClearFilters
-                setParams={setParams}
-                onClear={() => setFilterEpoch((n) => n + 1)}
+        <FilterPanel
+          params={params}
+          setParams={setParams}
+          columns={reception ? 5 : staff ? 4 : user.is_internal ? 6 : 5}
+        >
+          <Field label="Buscar por código">
+            <FilterInput
+              placeholder="Código de solicitud"
+              maxLength={150}
+              value={params.get("q") || ""}
+              onChange={(v) => filter("q", v)}
+            />
+          </Field>
+          {(staff || user.is_internal) && (
+            <Field label="Proyecto">
+              <SearchSelect
+                options={projects}
+                value={params.get("project") || ""}
+                onChange={(v) => filter("project", v)}
               />
-            </div>
-            <div className="form-grid" key={filterEpoch}>
-              <Field label="Buscar solicitud">
-                <RequestSearch
-                  key={filterEpoch}
-                  value={params.get("q") || ""}
-                  onChange={(v) => filter("q", v)}
+            </Field>
+          )}
+          {staff && (
+            <RequesterFilters params={params} filter={filter} view={mode} />
+          )}
+          {reception && (
+            <Field label="Estado de recepción">
+              <SearchSelect
+                value={params.get("condition") || ""}
+                onChange={(v) => filter("condition", v)}
+                options={[
+                  { id: "NOT_RECEIVED", name: "Con muestras sin recibir" },
+                  { id: "NO_OT", name: "Sin OT" },
+                  {
+                    id: "issues",
+                    name: "Con muestras observadas, dañadas o insuficientes",
+                  },
+                ]}
+              />
+            </Field>
+          )}
+          {!reception && (
+            <>
+              <Field label="Estado Ensayo">
+                <SearchSelect
+                  multiple
+                  options={assayStatuses}
+                  value={params.get("assay_status") || ""}
+                  onChange={(v) => filter("assay_status", v)}
                 />
               </Field>
-              {(staff || user.is_internal) && (
-                <Field label="Proyecto">
-                  <SearchSelect
-                    options={projects}
-                    value={params.get("project") || ""}
-                    onChange={(v) => filter("project", v)}
-                  />
-                </Field>
-              )}
-              {staff && (
-                <RequesterFilters params={params} filter={filter} view={mode} />
-              )}
-              {reception && (
-                <Field label="Estado de recepción">
-                  <SearchSelect
-                    value={params.get("condition") || ""}
-                    onChange={(v) => filter("condition", v)}
-                    options={[
-                      { id: "NOT_RECEIVED", name: "Con muestras sin recibir" },
-                      { id: "NO_OT", name: "Sin OT" },
-                      {
-                        id: "issues",
-                        name: "Con muestras observadas, dañadas o insuficientes",
-                      },
-                    ]}
-                  />
-                </Field>
-              )}
-              {!reception && (
-                <>
-                  <Field label="Estado Ensayo">
-                    <SearchSelect
-                      multiple
-                      options={assayStatuses}
-                      value={params.get("assay_status") || ""}
-                      onChange={(v) => filter("assay_status", v)}
-                    />
-                  </Field>
-                  <Field label="Estado Solicitud">
-                    <SearchSelect
-                      multiple
-                      options={requestStatuses.filter(
-                        (state) => state.id !== "DRAFT" || canRequest,
-                      )}
-                      value={params.get("request_status") || ""}
-                      onChange={(v) => filter("request_status", v)}
-                    />
-                  </Field>
-                </>
-              )}
-              {!reception && (
-                <>
-                  {[
-                    ["created_from", "Creada desde"],
-                    ["created_to", "Creada hasta"],
-                  ].map(([key, label]) => (
-                    <Field key={key} label={label}>
-                      <input
-                        type="date"
-                        value={params.get(key) || ""}
-                        onChange={(e) => filter(key, e.target.value)}
-                      />
-                    </Field>
-                  ))}
-                </>
-              )}
-            </div>
-          </details>
-        </aside>
+              <Field label="Estado Solicitud">
+                <SearchSelect
+                  multiple
+                  options={requestStatuses.filter(
+                    (state) => state.id !== "DRAFT" || canRequest,
+                  )}
+                  value={params.get("request_status") || ""}
+                  onChange={(v) => filter("request_status", v)}
+                />
+              </Field>
+            </>
+          )}
+          {!reception && (
+            <DateFilters params={params} filter={filter} label="Creada" />
+          )}
+        </FilterPanel>
         <section className="card results-panel" aria-busy={loading}>
           {loading && (
             <Loading>
@@ -477,7 +458,7 @@ export default function Dashboard() {
                 : [
                     data.totals.unassigned,
                     "Sin técnico asignado",
-                    "/work?metric=unassigned",
+                    "/work?metric=open&technician=unassigned",
                   ],
               data.personal
                 ? [

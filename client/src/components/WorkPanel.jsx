@@ -123,15 +123,15 @@ export default function WorkPanel({
       setBusy(false);
     }
   }
+  const total = request.tasks.filter(
+    (t) => t.row_kind !== "sample_without_assays",
+  ).length;
   return (
     <>
       <ErrorBox>{error}</ErrorBox>
-      <div className="card-title work-panel-heading">
+      <div className="card-title">
         <h2>Ensayos y programación</h2>
-        <span className="muted">
-          {request.tasks.filter((t) => t.row_kind !== "sample_without_assays")
-            .length + " ensayos"}
-        </span>
+        <span>{total === 1 ? "1 ensayo" : total + " ensayos"}</span>
       </div>
       {staff && selectable.length > 0 && !selected.length && (
         <p className="work-hint">
@@ -303,12 +303,20 @@ export default function WorkPanel({
               </table>
             </div>
           ) : (
-            <Empty>No hay ensayos con estos filtros.</Empty>
+            <Empty>
+              {bulk
+                ? "No hay ensayos con estos filtros."
+                : "Esta solicitud todavía no tiene ensayos."}
+            </Empty>
           )}
         </div>
         {staff && selected.length > 0 && request.status !== "CLOSED" && (
           <div className="bulk-panel">
-            <b>{selected.length} ensayos seleccionados</b>
+            <b>
+              {selected.length === 1
+                ? "1 ensayo seleccionado"
+                : selected.length + " ensayos seleccionados"}
+            </b>
             <div className="form-grid">
               <Field label="Acción">
                 <select

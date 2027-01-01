@@ -12,6 +12,8 @@ Estas reglas prevalecen sobre las de versiones anteriores que aparecen más abaj
 - El PDF y los importes de una cotización se entregan al autor y a Comercial. ADMIN y MANAGER reciben solo el estado. TECH no recibe nada. Proyectar al cliente únicamente CLIENT_FIELDS.
 - El autor edita con «Editar solicitud» mientras esté abierta. Un ensayo aprobado no se retira ni se elimina su muestra. La muestra recibida conserva su declaración y admite más ensayos y fotos. `PUT /requests/{rid}/assays` se mantiene solo por compatibilidad.
 - Los seis datos del solicitante salen de la cuenta, en solo lectura, y el servidor ignora los que envíe el navegador. Pueden faltar. Una solicitud enviada conserva su copia.
+- `edits` (ficha) cuenta los guardados del autor después del primer envío desde actividad, con `count(DISTINCT creado_en)`. `version` es solo control de concurrencia: no mostrarla. Los mensajes EDITED_MESSAGE y ASSAYS_EDITED_MESSAGE se usan en ese conteo; no cambiarlos.
+- En las listas, `q` busca solo códigos. En `/quotes`, created_from y created_to filtran por issue_date, la fecha de la columna Emisión.
 - `GET /requests/{rid}/matrix` genera el Excel desde lo guardado con el mismo render que `sample-matrix/xlsx`. Mantener una sola implementación.
 - La contraseña asignada por ADMIN es temporal (`cambiar_contrasena`). Hasta que el usuario elija la suya en `/auth/password`, `session()` responde 403 en las demás rutas.
 - ADMIN y MANAGER editan el catálogo. `management/data` devuelve a MANAGER solo el catálogo.
@@ -40,7 +42,7 @@ Registrar última conexión por cuenta después de autenticaciones, consultas y 
 
 ## Esquema 12
 
-SQL10 actualiza 11→12 sin reinicio. La clave única de muestras incluye calicata o sondaje. El autor puede retirar pendientes o rechazados sin trabajo en solicitudes abiertas. Mantener versión y registrar el retiro y el motivo anterior en actividad. Cotizaciones toma la última revisión que cumpla los filtros, con generación en Lima. La plantilla de publicación se regenera desde el Word corregido y conserva la sanitización.
+SQL10 actualiza 11→12 sin reinicio. La clave única de muestras incluye calicata o sondaje. El autor puede retirar pendientes o rechazados sin trabajo en solicitudes abiertas. Mantener versión y registrar el retiro y el motivo anterior en actividad. Cotizaciones toma la última revisión que cumpla los filtros. La plantilla de publicación se regenera desde el Word corregido y conserva la sanitización.
 
 ## Esquema 11 · muestras y fotografías
 
@@ -112,7 +114,7 @@ APP_ENV=production exige HTTPS, PostgreSQL verify-full y Blob privado. Source UR
 
 ## Arquitectura y comprobaciones
 
-blueprints HTTP; services/workflow.py reglas; security.py alcance/sesión; services/projects.py origen de catálogo; storage.py archivos; documents.py PDF. Axios central, perfil/CSRF en memoria. URL conserva vista/filtros/pestaña/regreso seguro. Navegación superior, tabla y filtros/acciones a derecha; matriz horizontal editable.
+blueprints HTTP; services/workflow.py reglas; security.py alcance/sesión; services/projects.py origen de catálogo; storage.py archivos; documents.py PDF. Axios central, perfil/CSRF en memoria. URL conserva vista/filtros/pestaña/regreso seguro. Navegación superior, filtros sobre la tabla y acciones a la derecha; matriz horizontal editable.
 
 Desde client: npm ci, npm run dev, npm run lint, npm test, npm run build. Desde api con entorno Anaconda Python3.12: pip install -r requirements-dev.txt, func start, pytest -q, ruff check/format acotados a código. No alterar local.settings.json privado para pruebas. TEST_DATABASE_URL solo base ficticia permitida; fixtures rollback. E2E cuenta privada ficticia. No contraseñas universales en SQL/código. Migración fixture schema_v3.sql solo pruebas.
 
@@ -122,13 +124,15 @@ Revisar .gitignore, .funcignore y client/.vscode/settings.json de forma independ
 
 ## Presentación y contratos
 
-Tipografía centralizada en variables --text-* de client/src/styles.css; inventario exacto de selectores en README. Usar Loading/NetworkLoading y distinguir vacío/error/carga. SearchSelect común, con teclado y opciones remotas paginadas; no extender el alcance autorizado en filtros. Cabeceras rojo claro, panel de filtros 320px en escritorio, sin columnas de acciones vacías ni alturas mínimas que desperdicien espacio.
+Tipografía centralizada en variables --text-* de client/src/styles.css; inventario exacto de selectores en README. Usar Loading/NetworkLoading y distinguir vacío/error/carga. SearchSelect común, con teclado y opciones remotas paginadas; no extender el alcance autorizado en filtros. Cabeceras rojo claro, FilterPanel sobre la lista en todas las páginas (filas parejas según columns, plegado en móvil, filtrado automático con FilterInput y DateFilters, sin botón Buscar), sin columnas de acciones vacías ni alturas mínimas que desperdicien espacio.
+
+Diseño homogéneo: las variables --space-card, --space-title, --space-field, --control-height, --radius-card, --muted, --line y --panel de styles.css rigen todas las tarjetas, títulos, formularios y paneles. Todo título de sección es un h2 de 20px; con dato o acciones al lado, usar .card-title, sin reglas de tamaño o margen por pantalla. Sin datos, usar siempre Empty, y mencionar filtros solo donde existan (WorkPanel distingue con bulk). Una regla por color de estado en .badge. Volver con BackLink. Texto con contraste mínimo 4,5:1.
 
 Miembros de personal ven autor y empresa snapshot en las cuatro listas. Estados CSV usan OR; otros filtros AND. Solicitudes: Estado Ensayo y Estado Solicitud separados; la ficha comparte conteos. Estado general persistido en estado_general, JSON request_status CREATED/CANCELLED/CLOSED; status sigue siendo etapa interna. Nunca almacenar conteos/listas de estados. ASSAY_STATUSES común en backend y frontend: PENDING_REVIEW,PENDING_EXECUTION,RUNNING,WAITING_ASSAYS,REJECTED,COMPLETED,CANCELLED,OBSERVED. Prioridad física CANCELLED, revisión REJECTED, revisión PENDING, ejecución aprobada. WAITING_ASSAYS cuenta muestras sin ensayos solo en CREATED. api/services/statuses.py centraliza CASE, conteos SQL y filtros; client/src/services/statuses.js etiquetas comunes. assay_counts calculado por alcance en SQL completo, no por página. Work incluye enviadas pendientes e historial; muestras sin ensayos son row_kind=sample_without_assays, id=null, sin selección/acciones/registro ficticio. TECH sin ampliación. Filtros nuevos assay_status/request_status; conservar legacy status/state/pending_assays y los filtros operativos de Recepción, con terminales excluidas.
 
 Autor CLIENT (hasta que se aprueba una cotización) o QUOTER cancela solicitudes enviadas con version/reason obligatorios en actions cancel; ADMIN, MANAGER y TECH no cancelan sin ese rol. Lote atómico, preservar completados/rechazados y fechas/informes, auditar cada cancelación; no reabrir. Terminales bloqueadas en request_access para todas las escrituras; read/download/print autorizados permanecen. can_receive solo CREATED; can_print independiente del ciclo. Carga y recepción excluyen CANCELLED. Cerrar MANAGER exige al menos un completado y requisitos existentes; cierres históricos no se invalidan. Global reject legacy devuelve409, no confundir rechazo individual y cancelación de solicitud.
 
-Fechas inclusivas Lima; Borrar filtros centrado limpia toda consulta y reinicia selectores/página sin cambiar vista. CLIENT externo puro no ve proyecto. Edición/revisión/reenvío de ensayos preserva las reglas v6, IDs, motivos y atomicidad. Mantener las veinte tablas del esquema 16.
+Fechas inclusivas Lima; Limpiar filtros, arriba a la derecha, quita todos los filtros y reinicia selectores/página; conserva vista, pestaña y orden. CLIENT externo puro no ve proyecto. Edición/revisión/reenvío de ensayos preserva las reglas v6, IDs, motivos y atomicidad. Mantener las veinte tablas del esquema 16.
 
 Recepción usa Estado Recepción, no etiquetas de revisión/ejecución. `/requests?view=reception` añade reception_counts NOT_RECEIVED/OBSERVED/DAMAGED/INSUFFICIENT calculado en SQL con SAMPLE_SCOPE, sin joins que multipliquen muestras por ensayo. Sin OT se deriva de codigo_ot. Conservar condition NOT_RECEIVED/issues/NO_OT y los demás filtros; retirar status de URLs antiguas de /reception y reiniciar página sin cambiar permisos ni reglas de OT. La API conserva status para compatibilidad, pero la interfaz de Recepción no lo envía.
 
@@ -138,4 +142,4 @@ Cabecera nombre completo/empresa, organization_name en login/sesión; no editar 
 
 Pruebas v9 en bases ficticias lab_lc_v9_unit_test, lab_lc_v9_clean_test y lab_lc_v9_migration_test; Chrome sintético sin acceso a datos reales; no alterar bases operativas. Las comprobaciones históricas v8 usan su fixture dedicado.
 
-Profundidades: mostrar dos decimales con DepthInput/formatDepth y documentos, preservar valor crudo al guardar. Enviar profundidades/pesos como cadenas decimales aceptadas por la API: no convertir el valor crudo a float JavaScript antes de validar/almacenar, ni permitir que se redondee un peso incompatible. Coordenadas opcionales e independientes por muestra; pegado admite dos columnas al final después de observaciones. Administración: filtros nombre/estado, usuarios empresa/roles, catálogo categoría; Borrar filtros centrado y pestaña/selección en URL. Regenerar diccionario, contratos, Mermaid/SVG y tipografía tras cambios.
+Profundidades: mostrar dos decimales con DepthInput/formatDepth y documentos, preservar valor crudo al guardar. Enviar profundidades/pesos como cadenas decimales aceptadas por la API: no convertir el valor crudo a float JavaScript antes de validar/almacenar, ni permitir que se redondee un peso incompatible. Coordenadas opcionales e independientes por muestra; pegado admite dos columnas al final después de observaciones. Administración: búsqueda (usuarios nombre/correo, empresas nombre/RUC, catálogo nombre/código/norma) y estado, usuarios empresa/roles, catálogo categoría; pestaña/selección en URL. Regenerar diccionario, contratos, Mermaid/SVG y tipografía tras cambios.

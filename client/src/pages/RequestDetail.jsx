@@ -16,6 +16,7 @@ import { safeReturn } from "../services/navigation";
 import { forgetDraft } from "../services/editorSession";
 import {
   PageHead,
+  BackLink,
   Loading,
   RequestBadges,
   Badge,
@@ -41,6 +42,11 @@ const conditionRank = rankIn([
   "DAMAGED",
   "INSUFFICIENT",
 ]);
+const editsLabel = (edits) => {
+  if (!edits) return "";
+  if (!edits.count) return " · Sin ediciones desde el envío";
+  return ` · Editada ${edits.count} ${edits.count === 1 ? "vez" : "veces"} · última: ${fmtDate(edits.last_at)}`;
+};
 const sampleAssays = (request, sample) =>
   request.tasks
     .filter((t) => t.sample_id === sample.id)
@@ -195,9 +201,7 @@ export default function RequestDetail() {
   const back = safeReturn(params.get("from"));
   return (
     <>
-      <Link className="back-link" to={back}>
-        ← Volver a la lista
-      </Link>
+      <BackLink to={back}>Volver a la lista</BackLink>
       <ErrorBox>{error}</ErrorBox>
       {reviewOpen && r && (
         <AssaysReview
@@ -210,9 +214,10 @@ export default function RequestDetail() {
       {r ? (
         <>
           <PageHead
-            eyebrow={[r.code, projectLabel(r.project.code, r.project.name)]
-              .filter(Boolean)
-              .join(" · ")}
+            eyebrow={
+              projectLabel(r.project.code, r.project.name) ||
+              "SOLICITUD DE SERVICIO"
+            }
             title={r.code}
             description={[
               r.project.organization_name,
@@ -281,139 +286,137 @@ export default function RequestDetail() {
                 <p className="muted">
                   Arribo estimado: {fmtDate(r.estimated_arrival_date)} · Fecha
                   objetivo entrega resultados: {fmtDate(r.target_date)} · OT:{" "}
-                  {r.codigo_ot || "Sin OT"} · Versión {r.version}
+                  {r.codigo_ot || "Sin OT"}
+                  {editsLabel(r.edits)}
                 </p>
                 <CustodySummary data={r} rid={r.id} saved={r.custody_file}>
                   {r.can_export && (
                     <Button onClick={exportExcel}>Exportar Excel</Button>
                   )}
                 </CustodySummary>
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        {[
-                          ["sample", "Muestra"],
-                          ["sampled", "Fecha / hora muestreo"],
-                          ["coordinates", "Coordenadas (Este / Norte)"],
-                          ["material", "Material / cantidad"],
-                          ["assays", "Ensayos solicitados"],
-                          ["condition", "Recepción"],
-                          [
-                            "description",
-                            "Descripción de la muestra",
-                            "comments-column",
-                          ],
-                          [
-                            "notes",
-                            "Observaciones de campo",
-                            "comments-column",
-                          ],
-                        ].map(([key, label, className]) => (
-                          <SortHeader
-                            key={key}
-                            column={key}
-                            className={className}
-                            sort={sampleSort}
-                            onSort={setSampleSort}
-                          >
-                            {label}
-                          </SortHeader>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {!r.samples.length && (
+                {r.samples.length ? (
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
                         <tr>
-                          <td colSpan={8}>
-                            Todavía no has registrado muestras.
-                          </td>
+                          {[
+                            ["sample", "Muestra"],
+                            ["sampled", "Fecha / hora muestreo"],
+                            ["coordinates", "Coordenadas (Este / Norte)"],
+                            ["material", "Material / cantidad"],
+                            ["assays", "Ensayos solicitados"],
+                            ["condition", "Recepción"],
+                            [
+                              "description",
+                              "Descripción de la muestra",
+                              "comments-column",
+                            ],
+                            [
+                              "notes",
+                              "Observaciones de campo",
+                              "comments-column",
+                            ],
+                          ].map(([key, label, className]) => (
+                            <SortHeader
+                              key={key}
+                              column={key}
+                              className={className}
+                              sort={sampleSort}
+                              onSort={setSampleSort}
+                            >
+                              {label}
+                            </SortHeader>
+                          ))}
                         </tr>
-                      )}
-                      {sortRows(r.samples, sampleSort, {
-                        sample: { value: (s) => s.client_code },
-                        sampled: {
-                          value: (s) =>
-                            s.sampled_date &&
-                            s.sampled_date + "T" + (s.sampled_time || ""),
-                        },
-                        coordinates: {
-                          value: (s) => s.easting ?? s.northing,
-                          type: "number",
-                        },
-                        material: { value: (s) => s.material },
-                        assays: { value: (s) => sampleAssays(r, s) },
-                        condition: {
-                          value: (s) => conditionRank(s.condition),
-                          type: "number",
-                        },
-                        description: { value: (s) => s.description },
-                        notes: { value: (s) => s.notes },
-                      }).map((s) => (
-                        <tr key={s.id}>
-                          <td>
-                            <b>{s.client_code || "Muestra sin definir"}</b>
-                            <small className="block">{s.borehole}</small>
-                          </td>
-                          <td>
-                            {s.sampled_date
-                              ? fmtDate(s.sampled_date)
-                              : "Sin dato"}
-                            {s.sampled_time && (
+                      </thead>
+                      <tbody>
+                        {sortRows(r.samples, sampleSort, {
+                          sample: { value: (s) => s.client_code },
+                          sampled: {
+                            value: (s) =>
+                              s.sampled_date &&
+                              s.sampled_date + "T" + (s.sampled_time || ""),
+                          },
+                          coordinates: {
+                            value: (s) => s.easting ?? s.northing,
+                            type: "number",
+                          },
+                          material: { value: (s) => s.material },
+                          assays: { value: (s) => sampleAssays(r, s) },
+                          condition: {
+                            value: (s) => conditionRank(s.condition),
+                            type: "number",
+                          },
+                          description: { value: (s) => s.description },
+                          notes: { value: (s) => s.notes },
+                        }).map((s) => (
+                          <tr key={s.id}>
+                            <td>
+                              <b>{s.client_code || "Muestra sin definir"}</b>
+                              <small className="block">{s.borehole}</small>
+                            </td>
+                            <td>
+                              {s.sampled_date
+                                ? fmtDate(s.sampled_date)
+                                : "Sin dato"}
+                              {s.sampled_time && (
+                                <small className="block">
+                                  {s.sampled_time.slice(0, 5)}
+                                </small>
+                              )}
+                            </td>
+                            <td>
+                              Este: {s.easting ?? "Sin dato"}
                               <small className="block">
-                                {s.sampled_time.slice(0, 5)}
+                                Norte: {s.northing ?? "Sin dato"}
                               </small>
-                            )}
-                          </td>
-                          <td>
-                            Este: {s.easting ?? "Sin dato"}
-                            <small className="block">
-                              Norte: {s.northing ?? "Sin dato"}
-                            </small>
-                          </td>
-                          <td>
-                            {s.material || "Tipo sin definir"}
-                            {(s.depth_from != null || s.depth_to != null) && (
+                            </td>
+                            <td>
+                              {s.material || "Tipo sin definir"}
+                              {(s.depth_from != null || s.depth_to != null) && (
+                                <small className="block">
+                                  Prof.:{" "}
+                                  {s.depth_from == null
+                                    ? "Sin dato"
+                                    : Number(s.depth_from).toFixed(2)}{" "}
+                                  –{" "}
+                                  {s.depth_to == null
+                                    ? "Sin dato"
+                                    : Number(s.depth_to).toFixed(2)}{" "}
+                                  m
+                                </small>
+                              )}
                               <small className="block">
-                                Prof.:{" "}
-                                {s.depth_from == null
-                                  ? "Sin dato"
-                                  : Number(s.depth_from).toFixed(2)}{" "}
-                                –{" "}
-                                {s.depth_to == null
-                                  ? "Sin dato"
-                                  : Number(s.depth_to).toFixed(2)}{" "}
-                                m
+                                Recipientes: {s.quantity ?? "Sin dato"} · Peso:{" "}
+                                {s.weight ?? "Sin dato"} kg
                               </small>
-                            )}
-                            <small className="block">
-                              Recipientes: {s.quantity ?? "Sin dato"} · Peso:{" "}
-                              {s.weight ?? "Sin dato"} kg
-                            </small>
-                          </td>
-                          <td>
-                            {sampleAssays(r, s) || "Pendientes de definir"}
-                          </td>
-                          <td>
-                            <Badge state={s.condition} />
-                          </td>
-                          <td className="comments-column">
-                            {s.description && (
-                              <span className="comment-text">
-                                {s.description}
-                              </span>
-                            )}
-                          </td>
-                          <td className="comments-column">
-                            {s.notes && (
-                              <span className="comment-text">{s.notes}</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                            </td>
+                            <td>
+                              {sampleAssays(r, s) || "Pendientes de definir"}
+                            </td>
+                            <td>
+                              <Badge state={s.condition} />
+                            </td>
+                            <td className="comments-column">
+                              {s.description && (
+                                <span className="comment-text">
+                                  {s.description}
+                                </span>
+                              )}
+                            </td>
+                            <td className="comments-column">
+                              {s.notes && (
+                                <span className="comment-text">{s.notes}</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <Empty>Esta solicitud todavía no tiene muestras.</Empty>
+                )}
                 <PhotoGallery request={r} />
                 <div className="summary-footer">
                   {r.notes && (
@@ -535,6 +538,9 @@ export default function RequestDetail() {
                 ) : (
                   <>
                     <h2>Estado de recepción</h2>
+                    {!r.samples.length && (
+                      <Empty>Esta solicitud todavía no tiene muestras.</Empty>
+                    )}
                     {r.samples.map((s) => (
                       <div className="due-row" key={s.id}>
                         <div>
@@ -710,6 +716,9 @@ export default function RequestDetail() {
                       </Button>
                     </div>
                   </form>
+                )}
+                {!r.activity.length && (
+                  <Empty>Todavía no hay movimientos registrados.</Empty>
                 )}
                 {r.activity.map((a) => (
                   <article className="history-entry" key={a.id}>

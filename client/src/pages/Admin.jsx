@@ -12,9 +12,11 @@ import { sortRows } from "../services/sorting";
 import { useUrlSort } from "../hooks/useSort";
 import {
   PageHead,
+  Empty,
   Loading,
   Button,
   Field,
+  FilterPanel,
   Modal,
   ErrorBox,
   Badge,
@@ -97,7 +99,6 @@ export default function Admin({ catalogOnly = false }) {
     : ["users", "organizations", "catalog"].includes(params.get("tab"))
       ? params.get("tab")
       : "users";
-  const [filterEpoch, setFilterEpoch] = useState(0);
   const [sort, setSort] = useUrlSort();
   const [data, setData] = useState(null),
     [modal, setModal] = useState(""),
@@ -285,10 +286,7 @@ export default function Admin({ catalogOnly = false }) {
             <button
               key={k}
               className={tab === k ? "active" : ""}
-              onClick={() => {
-                setParams({ tab: k }, { replace: true });
-                setFilterEpoch((n) => n + 1);
-              }}
+              onClick={() => setParams({ tab: k }, { replace: true })}
             >
               <Icon size={16} />
               {l}
@@ -297,76 +295,63 @@ export default function Admin({ catalogOnly = false }) {
         </div>
       )}
       <div className="listing-layout">
-        <aside className="card form-card filters-panel">
-          <details open>
-            <summary>Filtros</summary>
-            <div className="filter-actions">
-              <Button
-                onClick={() => {
-                  setParams({ tab }, { replace: true });
-                  setFilterEpoch((n) => n + 1);
-                }}
-              >
-                Borrar filtros
-              </Button>
-            </div>
-            <div className="form-grid" key={filterEpoch}>
-              <Field label="Buscar por nombre">
-                <input
-                  value={params.get("name") || ""}
-                  onChange={(e) => filter("name", e.target.value)}
-                  placeholder="Nombre"
-                />
-              </Field>
-              {tab === "users" && (
-                <>
-                  <Field label="Empresa">
-                    <SearchSelect
-                      value={params.get("organization") || ""}
-                      onChange={(v) => filter("organization", v)}
-                      options={data.organizations}
-                    />
-                  </Field>
-                  <Field label="Rol">
-                    <SearchSelect
-                      multiple
-                      value={params.get("role") || ""}
-                      onChange={(v) => filter("role", v)}
-                      options={[
-                        "ADMIN",
-                        "MANAGER",
-                        "TECH",
-                        "CLIENT",
-                        "QUOTER",
-                      ].map((id) => ({ id, name: labels[id] }))}
-                    />
-                  </Field>
-                </>
-              )}
-              {tab === "catalog" && (
-                <Field label="Categoría">
-                  <SearchSelect
-                    value={params.get("category") || ""}
-                    onChange={(v) => filter("category", v)}
-                    options={[...new Set(data.catalog.map((a) => a.category))]
-                      .sort()
-                      .map((name) => ({ id: name, name }))}
-                  />
-                </Field>
-              )}
-              <Field label="Estado">
+        <FilterPanel key={tab} params={params} setParams={setParams}>
+          <Field label="Buscar">
+            <input
+              placeholder={
+                {
+                  users: "Nombre o correo",
+                  organizations: "Nombre o RUC",
+                  catalog: "Nombre, código o norma",
+                }[tab]
+              }
+              value={params.get("name") || ""}
+              onChange={(e) => filter("name", e.target.value)}
+            />
+          </Field>
+          {tab === "users" && (
+            <>
+              <Field label="Empresa">
                 <SearchSelect
-                  value={params.get("active") || ""}
-                  onChange={(v) => filter("active", v)}
-                  options={[
-                    { id: "true", name: "Habilitado" },
-                    { id: "false", name: "Deshabilitado" },
-                  ]}
+                  value={params.get("organization") || ""}
+                  onChange={(v) => filter("organization", v)}
+                  options={data.organizations}
                 />
               </Field>
-            </div>
-          </details>
-        </aside>
+              <Field label="Rol">
+                <SearchSelect
+                  multiple
+                  value={params.get("role") || ""}
+                  onChange={(v) => filter("role", v)}
+                  options={["ADMIN", "MANAGER", "TECH", "CLIENT", "QUOTER"].map(
+                    (id) => ({ id, name: labels[id] }),
+                  )}
+                />
+              </Field>
+            </>
+          )}
+          {tab === "catalog" && (
+            <Field label="Categoría">
+              <SearchSelect
+                value={params.get("category") || ""}
+                onChange={(v) => filter("category", v)}
+                options={[...new Set(data.catalog.map((a) => a.category))]
+                  .sort()
+                  .map((name) => ({ id: name, name }))}
+              />
+            </Field>
+          )}
+          <Field label="Estado">
+            <SearchSelect
+              value={params.get("active") || ""}
+              onChange={(v) => filter("active", v)}
+              options={[
+                { id: "true", name: "Habilitado" },
+                { id: "false", name: "Deshabilitado" },
+              ]}
+            />
+          </Field>
+        </FilterPanel>
         <section className="card admin-table results-panel" aria-busy={loading}>
           {loading && <Loading>Actualizando registros…</Loading>}
           <div className="table-scroll">
@@ -431,7 +416,7 @@ export default function Admin({ catalogOnly = false }) {
                     <td
                       colSpan={tab === "catalog" ? 10 : tab === "users" ? 6 : 5}
                     >
-                      No hay registros con estos filtros.
+                      <Empty>No hay registros con estos filtros.</Empty>
                     </td>
                   </tr>
                 )}

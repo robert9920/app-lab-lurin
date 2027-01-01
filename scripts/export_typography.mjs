@@ -25,7 +25,7 @@ Todos los tamaños de la web están en **client/src/styles.css**. Al principio, 
 |---|---|
 | Texto general, todas las páginas | \`:root\` → \`--text-body\` (15 px) |
 | Títulos PageHead / ui.jsx | \`h1\`, \`.page-head\` y reglas responsive; 32 px general |
-| Títulos de tarjetas / ui.jsx, detalles y formularios | \`h2\`, \`.card-title h2\`; variable según inventario |
+| Títulos de sección, todas las páginas | \`h2\` y \`.card > h3\` → \`--text-heading\` (20 px); subtítulos \`h3\` → \`--text-subheading\` (16 px) |
 | Campos y botones / Field, Button, SearchSelect | \`.field\`, \`.btn\`, \`.search-select\`, \`.select-popover\`; controles 14 px |
 | Tablas / Dashboard, WorkPanel, ReportsPage, RequestDetail, Admin | \`th\`, \`td\`, \`.table-scroll\`, \`.table-link\`; encabezados 14 px |
 | Matriz / RequestForm | \`.sample-matrix\`; encabezados 14 px, datos según control |

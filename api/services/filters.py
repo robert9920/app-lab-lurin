@@ -82,17 +82,22 @@ def request_filters(req, where, params, *, dates=False, definition=False):
         date_filters(req, "r.creado_en", where, params)
 
 
-def date_filters(req, column, where, params):
+def date_range(req):
+    """Inclusive created_from and created_to days, validated."""
     parsed = {}
     for key in ("created_from", "created_to"):
         if req.params.get(key):
             try:
                 parsed[key] = date.fromisoformat(req.params[key])
             except ValueError:
-                raise AppError(400, "Fecha de creación inválida.") from None
+                raise AppError(400, "Fecha inválida.") from None
     if len(parsed) == 2 and parsed["created_from"] > parsed["created_to"]:
         raise AppError(400, "La fecha Desde no puede superar Hasta.")
-    for key, value in parsed.items():
+    return parsed
+
+
+def date_filters(req, column, where, params):
+    for key, value in date_range(req).items():
         try:
             boundary = value + timedelta(days=1) if key == "created_to" else value
             params[key] = datetime.combine(boundary, time(), ZoneInfo("America/Lima"))

@@ -12,10 +12,13 @@ import {
   Empty,
   ErrorBox,
   Field,
+  FilterPanel,
   Loading,
   PageHead,
+  BackLink,
   SortHeader,
 } from "../components/ui";
+import FilterInput, { DateFilters } from "../components/FilterInput";
 import SearchSelect from "../components/SearchSelect";
 import { api, fetchPdf, messageOf, peekRead } from "../services/api";
 import { notifySuccess } from "../services/notices";
@@ -84,82 +87,6 @@ function Panels({ children }) {
   return <div className="quote-panels">{children}</div>;
 }
 
-function QuoteSearch({ filters, apply }) {
-  const [draft, setDraft] = useState(filters);
-  const [epoch, setEpoch] = useState(0);
-  const change = (key, value) => setDraft((old) => ({ ...old, [key]: value }));
-  return (
-    <form
-      className="quote-search quote-history-filters"
-      onSubmit={(event) => {
-        event.preventDefault();
-        apply(draft);
-      }}
-    >
-      <Field label="Buscar cotización">
-        <input
-          value={draft.q}
-          maxLength={150}
-          placeholder="Número, solicitud o nombre"
-          onChange={(e) => change("q", e.target.value)}
-        />
-      </Field>
-      {[
-        ["customer", "Cliente", "Todos los clientes"],
-        ["contact", "Persona de contacto", "Todos los contactos"],
-      ].map(([key, label, placeholder]) => (
-        <Field key={key} label={label}>
-          <SearchSelect
-            key={epoch}
-            value={draft[key]}
-            onChange={(value) => change(key, value)}
-            placeholder={placeholder}
-            remote={"/quotes/filter-options?kind=" + key}
-          />
-        </Field>
-      ))}
-      <Field label="Estado">
-        <SearchSelect
-          key={epoch}
-          multiple
-          value={draft.approval_status}
-          onChange={(value) => change("approval_status", value)}
-          options={quoteStatuses}
-        />
-      </Field>
-      <Field label="Generada desde">
-        <input
-          type="date"
-          value={draft.created_from}
-          max={draft.created_to || undefined}
-          onChange={(e) => change("created_from", e.target.value)}
-        />
-      </Field>
-      <Field label="Generada hasta">
-        <input
-          type="date"
-          value={draft.created_to}
-          min={draft.created_from || undefined}
-          onChange={(e) => change("created_to", e.target.value)}
-        />
-      </Field>
-      <div className="actions">
-        <Button type="submit">Buscar</Button>
-        <Button
-          type="button"
-          onClick={() => {
-            setDraft(Object.fromEntries(quoteFilters.map((key) => [key, ""])));
-            setEpoch((value) => value + 1);
-            apply({});
-          }}
-        >
-          Limpiar
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 const quoteFilters = [
   "q",
   "customer",
@@ -173,6 +100,12 @@ const assays = (n) => n + (n === 1 ? " ensayo" : " ensayos");
 function History() {
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get("page")) || 1);
+  function filter(key, value) {
+    const next = new URLSearchParams(params);
+    value ? next.set(key, value) : next.delete(key);
+    next.delete("page");
+    setParams(next, { replace: true });
+  }
   const [error, setError] = useErrorNotice();
   const filters = Object.fromEntries(
     quoteFilters.map((key) => [key, params.get(key) || ""]),
@@ -208,7 +141,11 @@ function History() {
   }
   return (
     <>
-      <PageHead title="Cotizaciones">
+      <PageHead
+        eyebrow="GESTIÓN COMERCIAL"
+        title="Cotizaciones"
+        description="Revisa, emite y sigue la aprobación de cada cotización."
+      >
         <div className="quote-actions">
           <Link className="btn" to="rules">
             Reglas
@@ -218,168 +155,183 @@ function History() {
           </Link>
         </div>
       </PageHead>
-      <section className="card form-card">
-        <QuoteSearch
-          key={JSON.stringify(filters)}
-          filters={filters}
-          apply={(values) =>
-            setParams(
-              Object.fromEntries(
-                Object.entries({
-                  ...values,
-                  sort: params.get("sort"),
-                  dir: params.get("dir"),
-                }).filter(([, value]) => value),
-              ),
-            )
-          }
-        />
-        <ErrorBox>{error}</ErrorBox>
-        {loading ? (
-          <Loading>Cargando cotizaciones…</Loading>
-        ) : (
-          data &&
-          (data.items.length ? (
-            <>
-              <div className="table-scroll rounded-table">
-                <table className="quote-history-table">
-                  <thead>
-                    <tr>
-                      {[
-                        ["request", "Solicitud"],
-                        ["code", "Cotización"],
-                        ["status", "Estado"],
-                        ["customer", "Cliente"],
-                        ["creator", "Cotizador"],
-                        ["issued", "Emisión"],
-                        ["valid_until", "Vigencia hasta"],
-                        ["total", "Total"],
-                      ].map(([key, label]) => (
-                        <SortHeader
-                          key={key}
-                          column={key}
-                          sort={sort}
-                          onSort={setSort}
-                        >
-                          {label}
-                        </SortHeader>
-                      ))}
-                      <th className="quote-action-cell">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.items.map((row) => (
-                      <tr key={row.id || row.request_id}>
-                        <td>
-                          {row.request_id ? (
-                            <Link
-                              className="table-link"
-                              to={requestLink(row, "summary")}
-                            >
-                              <b>{row.request_code}</b>
-                            </Link>
-                          ) : (
-                            "Directa"
-                          )}
-                        </td>
-                        <td>
-                          {row.id ? (
-                            <>
-                              <strong>{row.code}</strong>
-                              <small className="block">
-                                Rev. {row.revision}
-                              </small>
-                            </>
-                          ) : (
-                            "Sin cotización"
-                          )}
-                        </td>
-                        <td>
-                          <QuoteBadge status={row.approval_status} />
-                          {row.review_count > 0 && (
-                            <small className="block approval-note">
-                              {assays(row.review_count)} por revisar
-                            </small>
-                          )}
-                          {row.unquoted_count > 0 && (
-                            <small className="block approval-note">
-                              {assays(row.unquoted_count)}{" "}
-                              {row.id ? "por añadir" : "por cotizar"}
-                            </small>
-                          )}
-                        </td>
-                        <td>
-                          {row.customer}
-                          {row.contact && (
-                            <small className="block">{row.contact}</small>
-                          )}
-                        </td>
-                        <td>{row.creator_name || "—"}</td>
-                        <td>{dateLabel(row.issue_date)}</td>
-                        <td>{dateLabel(row.valid_until)}</td>
-                        <td>{row.id ? money(row.total) : "—"}</td>
-                        <td className="quote-action-cell">
-                          <div className="quote-actions">
-                            {row.review_count > 0 && (
+      <ErrorBox>{error}</ErrorBox>
+      <div className="listing-layout">
+        <FilterPanel params={params} setParams={setParams} columns={6}>
+          <Field label="Buscar por código">
+            <FilterInput
+              placeholder="Cotización o solicitud"
+              maxLength={150}
+              value={filters.q}
+              onChange={(value) => filter("q", value)}
+            />
+          </Field>
+          {[
+            ["customer", "Cliente"],
+            ["contact", "Persona de contacto"],
+          ].map(([key, label]) => (
+            <Field key={key} label={label}>
+              <SearchSelect
+                value={filters[key]}
+                onChange={(value) => filter(key, value)}
+                remote={"/quotes/filter-options?kind=" + key}
+              />
+            </Field>
+          ))}
+          <Field label="Estado">
+            <SearchSelect
+              multiple
+              value={filters.approval_status}
+              onChange={(value) => filter("approval_status", value)}
+              options={quoteStatuses}
+            />
+          </Field>
+          <DateFilters params={params} filter={filter} label="Emitida" />
+        </FilterPanel>
+        <section className="card results-panel" aria-busy={loading}>
+          {loading ? (
+            <Loading>Cargando cotizaciones…</Loading>
+          ) : (
+            data &&
+            (data.items.length ? (
+              <>
+                <div className="table-scroll">
+                  <table className="quote-history-table">
+                    <thead>
+                      <tr>
+                        {[
+                          ["request", "Solicitud"],
+                          ["code", "Cotización"],
+                          ["status", "Estado"],
+                          ["customer", "Cliente"],
+                          ["creator", "Cotizador"],
+                          ["issued", "Emisión"],
+                          ["valid_until", "Vigencia hasta"],
+                          ["total", "Total"],
+                        ].map(([key, label]) => (
+                          <SortHeader
+                            key={key}
+                            column={key}
+                            sort={sort}
+                            onSort={setSort}
+                          >
+                            {label}
+                          </SortHeader>
+                        ))}
+                        <th className="quote-action-cell">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.items.map((row) => (
+                        <tr key={row.id || row.request_id}>
+                          <td>
+                            {row.request_id ? (
                               <Link
-                                className="btn"
+                                className="table-link"
                                 to={requestLink(row, "summary")}
                               >
-                                Revisar ensayos
+                                <b>{row.request_code}</b>
                               </Link>
+                            ) : (
+                              "Directa"
                             )}
-                            {!row.id && row.unquoted_count > 0 && (
-                              <Link
-                                className="btn primary"
-                                to={"new?request=" + row.request_id}
-                              >
-                                Crear cotización
-                              </Link>
-                            )}
-                            {row.id && (
+                          </td>
+                          <td>
+                            {row.id ? (
                               <>
-                                <Link className="btn" to={row.id}>
-                                  Ver historial
-                                </Link>
-                                <Button onClick={() => download(row)}>
-                                  Descargar PDF
-                                </Button>
+                                <strong>{row.code}</strong>
+                                <small className="block">
+                                  Rev. {row.revision}
+                                </small>
                               </>
+                            ) : (
+                              "Sin cotización"
                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <nav
-                className="pager quote-list-pager"
-                aria-label="Paginación de cotizaciones"
-              >
-                <span>
-                  {data.total} {data.total === 1 ? "registro" : "registros"} ·
-                  Página {page}
-                </span>
-                <Button
-                  disabled={page === 1}
-                  onClick={() => goToPage(page - 1)}
-                >
-                  Anterior
-                </Button>
-                <Button
-                  disabled={page * data.limit >= data.total}
-                  onClick={() => goToPage(page + 1)}
-                >
-                  Siguiente
-                </Button>
-              </nav>
-            </>
-          ) : (
-            <Empty>No hay cotizaciones para esta búsqueda.</Empty>
-          ))
-        )}
-      </section>
+                          </td>
+                          <td>
+                            <QuoteBadge status={row.approval_status} />
+                            {row.review_count > 0 && (
+                              <small className="block approval-note">
+                                {assays(row.review_count)} por revisar
+                              </small>
+                            )}
+                            {row.unquoted_count > 0 && (
+                              <small className="block approval-note">
+                                {assays(row.unquoted_count)}{" "}
+                                {row.id ? "por añadir" : "por cotizar"}
+                              </small>
+                            )}
+                          </td>
+                          <td>
+                            {row.customer}
+                            {row.contact && (
+                              <small className="block">{row.contact}</small>
+                            )}
+                          </td>
+                          <td>{row.creator_name || "—"}</td>
+                          <td>{dateLabel(row.issue_date)}</td>
+                          <td>{dateLabel(row.valid_until)}</td>
+                          <td>{row.id ? money(row.total) : "—"}</td>
+                          <td className="quote-action-cell">
+                            <div className="quote-actions">
+                              {row.review_count > 0 && (
+                                <Link
+                                  className="btn"
+                                  to={requestLink(row, "summary")}
+                                >
+                                  Revisar ensayos
+                                </Link>
+                              )}
+                              {!row.id && row.unquoted_count > 0 && (
+                                <Link
+                                  className="btn primary"
+                                  to={"new?request=" + row.request_id}
+                                >
+                                  Crear cotización
+                                </Link>
+                              )}
+                              {row.id && (
+                                <>
+                                  <Link className="btn" to={row.id}>
+                                    Ver historial
+                                  </Link>
+                                  <Button onClick={() => download(row)}>
+                                    Descargar PDF
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <nav className="pager" aria-label="Paginación de cotizaciones">
+                  <span>
+                    {data.total} {data.total === 1 ? "registro" : "registros"} ·
+                    Página {page}
+                  </span>
+                  <Button
+                    disabled={page === 1}
+                    onClick={() => goToPage(page - 1)}
+                  >
+                    Anterior
+                  </Button>
+                  <Button
+                    disabled={page * data.limit >= data.total}
+                    onClick={() => goToPage(page + 1)}
+                  >
+                    Siguiente
+                  </Button>
+                </nav>
+              </>
+            ) : (
+              <Empty>No hay cotizaciones con estos filtros.</Empty>
+            ))
+          )}
+        </section>
+      </div>
     </>
   );
 }
@@ -480,10 +432,9 @@ function Detail() {
   }
   return (
     <>
-      <Link to={url} className="back-link">
-        ← Cotizaciones
-      </Link>
+      <BackLink to={url}>Cotizaciones</BackLink>
       <PageHead
+        eyebrow="GESTIÓN COMERCIAL"
         title={data?.code || "Historial de cotización"}
         description={
           data && !data.request_id ? "Cotización directa" : undefined
@@ -637,10 +588,9 @@ function Rules() {
   if (loading) return <Loading>Cargando reglas…</Loading>;
   return (
     <>
-      <Link to={url} className="back-link">
-        ← Cotizaciones
-      </Link>
+      <BackLink to={url}>Cotizaciones</BackLink>
       <PageHead
+        eyebrow="GESTIÓN COMERCIAL"
         title="Reglas de cotización"
         description="Se aplican a las próximas emisiones."
       />
@@ -758,10 +708,8 @@ function NewQuote() {
   if (prepared) return <Editor prepared={prepared} catalog={catalog} />;
   return (
     <>
-      <Link to={url} className="back-link">
-        ← Cotizaciones
-      </Link>
-      <PageHead title="Nueva cotización" />
+      <BackLink to={url}>Cotizaciones</BackLink>
+      <PageHead eyebrow="GESTIÓN COMERCIAL" title="Nueva cotización" />
       <section className="card form-card">
         <ErrorBox>{error}</ErrorBox>
         <div className="quote-fields">
@@ -888,9 +836,7 @@ function Revise() {
   if (!editor)
     return (
       <>
-        <Link to={url + "/" + id} className="back-link">
-          ← Historial
-        </Link>
+        <BackLink to={url + "/" + id}>Historial</BackLink>
         <ErrorBox>{error}</ErrorBox>
         <Empty>No se pudieron cargar los datos de la revisión.</Empty>
       </>
@@ -1124,13 +1070,11 @@ function Editor({ prepared, catalog }) {
     }));
   return (
     <>
-      <Link
-        to={prepared.quote_id ? url + "/" + prepared.quote_id : url}
-        className="back-link"
-      >
-        ← Cotizaciones
-      </Link>
+      <BackLink to={prepared.quote_id ? url + "/" + prepared.quote_id : url}>
+        Cotizaciones
+      </BackLink>
       <PageHead
+        eyebrow="GESTIÓN COMERCIAL"
         title={prepared.quote_code || "Preparar cotización"}
         description={
           linked ? "Solicitud " + prepared.request_code : "Cotización directa"

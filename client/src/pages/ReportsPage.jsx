@@ -1,4 +1,4 @@
-import RequestSearch from "../components/RequestSearch";
+import FilterInput from "../components/FilterInput";
 import useErrorNotice from "../hooks/useErrorNotice";
 import SearchSelect from "../components/SearchSelect";
 import RequesterFilters from "../components/RequesterFilters";
@@ -8,7 +8,7 @@ import { peekRead, api, messageOf, download } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import {
   PageHead,
-  ClearFilters,
+  FilterPanel,
   Loading,
   Field,
   ErrorBox,
@@ -31,7 +31,6 @@ export default function ReportsPage() {
     ["ADMIN", "MANAGER", "TECH"].includes(r),
   );
   const [loading, setLoading] = useState(true);
-  const [filterEpoch, setFilterEpoch] = useState(0);
   const [sort, setSort] = useUrlSort();
   const query = params.toString();
   useEffect(() => {
@@ -79,49 +78,33 @@ export default function ReportsPage() {
       />
       <ErrorBox>{error}</ErrorBox>
       <div className="listing-layout reports-listing">
-        <aside className="card form-card filters-panel">
-          <details open>
-            <summary>Filtros</summary>
-            <div>
-              <div className="filter-actions">
-                <ClearFilters
-                  setParams={setParams}
-                  onClear={() => setFilterEpoch((n) => n + 1)}
-                />
-              </div>
-              <div className="form-grid" key={filterEpoch}>
-                <Field label="Buscar solicitud">
-                  <RequestSearch
-                    placeholder="Código de solicitud"
-                    value={params.get("q") || ""}
-                    onChange={(v) => filter("q", v)}
-                  />
-                </Field>
-                {(readers || user.is_internal) && (
-                  <Field label="Proyecto">
-                    <SearchSelect
-                      value={params.get("project") || ""}
-                      onChange={(v) => filter("project", v)}
-                      options={projects}
-                    />
-                  </Field>
-                )}
-                {readers && (
-                  <RequesterFilters
-                    params={params}
-                    filter={filter}
-                    view="reports"
-                  />
-                )}
-                {params.get("request") && (
-                  <Button onClick={() => filter("request", "")}>
-                    Quitar filtro de solicitud
-                  </Button>
-                )}
-              </div>
-            </div>
-          </details>
-        </aside>
+        <FilterPanel params={params} setParams={setParams}>
+          <Field label="Buscar por código">
+            <FilterInput
+              placeholder="Código de solicitud"
+              maxLength={150}
+              value={params.get("q") || ""}
+              onChange={(v) => filter("q", v)}
+            />
+          </Field>
+          {(readers || user.is_internal) && (
+            <Field label="Proyecto">
+              <SearchSelect
+                value={params.get("project") || ""}
+                onChange={(v) => filter("project", v)}
+                options={projects}
+              />
+            </Field>
+          )}
+          {readers && (
+            <RequesterFilters params={params} filter={filter} view="reports" />
+          )}
+          {params.get("request") && (
+            <Button onClick={() => filter("request", "")}>
+              Quitar filtro de solicitud
+            </Button>
+          )}
+        </FilterPanel>
         <section className="card results-panel" aria-busy={loading}>
           {loading && (
             <Loading>

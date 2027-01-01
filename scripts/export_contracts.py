@@ -943,7 +943,9 @@ def export_openapi():
                     if name in ("created_from", "created_to"):
                         schema["format"] = "date"
                         op["parameters"][-1]["description"] = (
-                            "Fecha de creación de solicitud; ambos extremos inclusivos en America/Lima."
+                            "Fecha de emisión de la cotización (issue_date); ambos extremos inclusivos."
+                            if route == "quotes"
+                            else "Fecha de creación de solicitud; ambos extremos inclusivos en America/Lima."
                         )
                     if name == "pending_assays":
                         schema["enum"] = ["true", "false"]
@@ -1129,6 +1131,17 @@ def export_openapi():
                                         "enum": ["CREATED", "CANCELLED", "CLOSED"]
                                     },
                                     "can_cancel": {"type": "boolean"},
+                                    "edits": {
+                                        "type": ["object", "null"],
+                                        "description": "Guardados del autor desde el primer envío, retiros y nuevas solicitudes de ensayos; null en borradores.",
+                                        "properties": {
+                                            "count": {"type": "integer"},
+                                            "last_at": {
+                                                "type": ["string", "null"],
+                                                "format": "date-time",
+                                            },
+                                        },
+                                    },
                                     "cancel_blocked": {
                                         "type": "boolean",
                                         "description": "El autor ya no puede cancelar porque su cotización fue aprobada. Comercial conserva la opción.",
@@ -1354,10 +1367,10 @@ def export_openapi():
     quote_history = spec["paths"]["/quotes"]["get"]
     quote_history["description"] = (
         "Una fila por cotización, con la última revisión que cumple los filtros. "
-        "El filtro de generación usa el instante grabado, con días inclusivos de Lima. "
+        "q busca solo en los códigos de cotización y solicitud. created_from y created_to filtran por issue_date, con ambos días incluidos. "
         "Cada fila devuelve issue_date y valid_until de la revisión guardada. "
         "Incluye las solicitudes abiertas sin cotización, con los datos de cotización en null. "
-        "approval_status filtra por TO_REVIEW, TO_QUOTE, PENDING, APPROVED o REJECTED."
+        "approval_status filtra por TO_REVIEW, TO_QUOTE, PENDING, APPROVED, REJECTED, DIRECT o NONE."
     )
     options = spec["paths"]["/quotes/filter-options"]["get"]
     options["description"] = "Nombres de Cliente y Atención de todas las revisiones emitidas. El id devuelto se usa en el filtro correspondiente."

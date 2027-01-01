@@ -4174,7 +4174,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Fecha de creación de solicitud; ambos extremos inclusivos en America/Lima."
+            "description": "Fecha de emisión de la cotización (issue_date); ambos extremos inclusivos."
           },
           {
             "name": "created_to",
@@ -4183,7 +4183,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Fecha de creación de solicitud; ambos extremos inclusivos en America/Lima."
+            "description": "Fecha de emisión de la cotización (issue_date); ambos extremos inclusivos."
           },
           {
             "name": "sort",
@@ -4239,7 +4239,7 @@
         "tags": [
           "Cotizaciones"
         ],
-        "description": "Una fila por cotización, con la última revisión que cumple los filtros. El filtro de generación usa el instante grabado, con días inclusivos de Lima. Cada fila devuelve issue_date y valid_until de la revisión guardada. Incluye las solicitudes abiertas sin cotización, con los datos de cotización en null. approval_status filtra por TO_REVIEW, TO_QUOTE, PENDING, APPROVED o REJECTED."
+        "description": "Una fila por cotización, con la última revisión que cumple los filtros. q busca solo en los códigos de cotización y solicitud. created_from y created_to filtran por issue_date, con ambos días incluidos. Cada fila devuelve issue_date y valid_until de la revisión guardada. Incluye las solicitudes abiertas sin cotización, con los datos de cotización en null. approval_status filtra por TO_REVIEW, TO_QUOTE, PENDING, APPROVED, REJECTED, DIRECT o NONE."
       }
     },
     "/quotes/filter-options": {
@@ -9610,6 +9610,25 @@
           },
           "can_cancel": {
             "type": "boolean"
+          },
+          "edits": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Guardados del autor desde el primer envío, retiros y nuevas solicitudes de ensayos; null en borradores.",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "last_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
           },
           "cancel_blocked": {
             "type": "boolean",

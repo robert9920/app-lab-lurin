@@ -10,12 +10,11 @@ import {
 import { getEditor, forgetEditor } from "../services/editorSession";
 import { knownMethod } from "../services/assaySelection";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   Plus,
   Copy,
   Trash2,
-  ArrowLeft,
   Check,
   CheckCheck,
   FileDown,
@@ -25,6 +24,7 @@ import { api, messageOf, postDownload } from "../services/api";
 import { notifySuccess, savedRequestMessage } from "../services/notices";
 import {
   PageHead,
+  BackLink,
   Button,
   Field,
   Empty,
@@ -668,9 +668,7 @@ function RequestFormEditor({ id }) {
   if (denied)
     return (
       <>
-        <Link to={`/requests/${id}`} className="back-link">
-          Volver
-        </Link>
+        <BackLink to={`/requests/${id}`}>Volver</BackLink>
         <ErrorBox>{error}</ErrorBox>
         <Empty>
           La solicitud no se puede editar. Vuelve a la ficha para consultarla.
@@ -679,10 +677,7 @@ function RequestFormEditor({ id }) {
     );
   return (
     <>
-      <Link to={id ? `/requests/${id}` : "/requests"} className="back-link">
-        <ArrowLeft size={16} />
-        Volver
-      </Link>
+      <BackLink to={id ? `/requests/${id}` : "/requests"}>Volver</BackLink>
       <PageHead
         eyebrow="SOLICITUD DE SERVICIO"
         title={id ? "Editar solicitud" : "Nueva solicitud"}
@@ -1202,8 +1197,12 @@ function RequestFormEditor({ id }) {
                 Fotografías de las muestras:{" "}
                 {photoSummary(photos, existingPhotos, form.samples)}
               </p>
-              <strong>{form.samples.length} muestras</strong> ·{" "}
-              {form.samples.reduce((n, s) => n + s.assay_ids.length, 0)} ensayos
+              <strong>
+                {form.samples.length}{" "}
+                {form.samples.length === 1 ? "muestra" : "muestras"}
+              </strong>{" "}
+              · {form.samples.reduce((n, s) => n + s.assay_ids.length, 0)}{" "}
+              ensayos
               <p>
                 {pending
                   ? `${pending} muestras quedarán pendientes de definir ensayos. El laboratorio podrá registrar su recepción.`

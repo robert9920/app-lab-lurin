@@ -12,7 +12,7 @@ from quote_validation import QuoteInput, QuoteIssue, QuoteRules
 from security import client_request, rate_limit, request_access, require_role, session
 from services import documents, storage, workflow
 from services import quotes as service
-from services.filters import date_filters, sort_order
+from services.filters import date_range, sort_order
 from services.statuses import csv_values
 from validation import QuoteDecision
 
@@ -28,7 +28,7 @@ def quoter(db, req):
 QUOTE_NAMES = {key: f"btrim(v.datos->'calculation'->'header'->>'{key}')" for key in ("customer", "contact")}
 # The same two people before a quote exists, taken from the request.
 REQUEST_NAMES = {"customer": "btrim(o.nombre)", "contact": "btrim(u.nombre)"}
-APPROVAL_STATUSES = ("TO_REVIEW", "TO_QUOTE", "PENDING", "APPROVED", "REJECTED")
+APPROVAL_STATUSES = ("TO_REVIEW", "TO_QUOTE", "PENDING", "APPROVED", "REJECTED", "DIRECT", "NONE")
 
 QUOTE_SORTS = {
     "request": "x.request_code",
@@ -53,18 +53,19 @@ def quote_history(db, req):
     params = {"q": "%" + req.params.get("q", "").strip()[:150] + "%"}
     branches = []
     for names, codes in ((QUOTE_NAMES, ("q.codigo", "r.codigo")), (REQUEST_NAMES, ("r.codigo",))):
-        filters = ["(" + " OR ".join(f"{field} ILIKE :q" for field in (*codes, *names.values())) + ")"]
+        filters = ["(" + " OR ".join(f"{field} ILIKE :q" for field in codes) + ")"]
         for key, field in names.items():
             if req.params.get(key):
                 params[key] = req.params[key]
                 filters.append(quote_name_id(field) + "=:" + key)
         branches.append(filters)
-    dates = []
-    date_filters(req, "v.creado_en", dates, params)
-    if dates:
-        # Generation dates only exist for emitted quotes.
-        branches[0] += dates
-        branches[1].append("false")
+    for key, day in date_range(req).items():
+        # The Emisión column of the list; only emitted quotes have it.
+        params[key] = day.isoformat()
+        operator = "<=" if key == "created_to" else ">="
+        branches[0].append(f"v.datos->'calculation'->'header'->>'issue_date' {operator} :{key}")
+        if "false" not in branches[1]:
+            branches[1].append("false")
     where = "true"
     if statuses := csv_values(req, "approval_status", set(APPROVAL_STATUSES)):
         params["statuses"] = statuses

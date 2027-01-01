@@ -5,6 +5,7 @@ import {
   X,
   LoaderCircle,
   Inbox,
+  ArrowLeft,
   ArrowUpRight,
   ChevronUp,
   ChevronDown,
@@ -12,8 +13,9 @@ import {
   CircleAlert,
   CircleCheck,
 } from "lucide-react";
-import { cloneElement, isValidElement, useId } from "react";
+import { cloneElement, isValidElement, useId, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 export const labels = {
   CREATED: "Creado",
   PENDING_REVIEW: "Por aprobar",
@@ -176,11 +178,19 @@ export function Modal({ title, children, onClose }) {
     </div>
   );
 }
+export function BackLink({ to, children }) {
+  return (
+    <Link to={to} className="back-link">
+      <ArrowLeft size={16} aria-hidden="true" />
+      {children}
+    </Link>
+  );
+}
 export function PageHead({ eyebrow, title, description, children }) {
   return (
     <div className="page-head">
       <div>
-        <span className="eyebrow">{eyebrow}</span>
+        {eyebrow && <span className="eyebrow">{eyebrow}</span>}
         <h1>{title}</h1>
         {description && <p>{description}</p>}
       </div>
@@ -287,16 +297,49 @@ export function ReceptionBadges({ request }) {
   );
 }
 
-export function ClearFilters({ setParams, onClear }) {
+// The order and the page of the list, and the tab, are not filters.
+const viewParams = ["tab", "page", "sort", "dir"];
+
+// Filters above every list: same order of fields, same position of the button.
+export function FilterPanel({ params, setParams, columns = 4, children }) {
+  const [epoch, setEpoch] = useState(0);
+  const [open] = useState(
+    () => !window.matchMedia("(max-width: 600px)").matches,
+  );
+  const active = [...params].filter(
+    ([key, value]) => value && !viewParams.includes(key),
+  ).length;
   return (
-    <Button
-      type="button"
-      onClick={() => {
-        setParams(new URLSearchParams(), { replace: true });
-        onClear();
-      }}
-    >
-      Borrar filtros
-    </Button>
+    <section className="card filters-panel" aria-label="Filtros">
+      <details open={open}>
+        <summary>
+          Filtros
+          {active > 0 && (
+            <span>
+              {" · "}
+              {active} {active === 1 ? "activo" : "activos"}
+            </span>
+          )}
+        </summary>
+        <div className={"filter-grid columns-" + columns} key={epoch}>
+          {children}
+        </div>
+      </details>
+      <Button
+        type="button"
+        disabled={!active}
+        onClick={() => {
+          setParams(
+            [...params].filter(
+              ([key]) => viewParams.includes(key) && key !== "page",
+            ),
+            { replace: true },
+          );
+          setEpoch((n) => n + 1);
+        }}
+      >
+        Limpiar filtros
+      </Button>
+    </section>
   );
 }

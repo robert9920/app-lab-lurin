@@ -23,12 +23,12 @@ export const quoteStatuses = [
   ["PENDING", "Pendiente de aprobación"],
   ["APPROVED", "Aprobada"],
   ["REJECTED", "Rechazada"],
+  ["DIRECT", "No requiere aprobación"],
+  ["NONE", "Sin decisión"],
 ].map(([id, name]) => ({ id, name }));
 export const quoteLabels = {
   ...Object.fromEntries(quoteStatuses.map(({ id, name }) => [id, name])),
   SUPERSEDED: "Reemplazada por otra revisión",
-  DIRECT: "No requiere aprobación",
-  NONE: "Sin decisión",
 };
 
 export function requestState(request) {

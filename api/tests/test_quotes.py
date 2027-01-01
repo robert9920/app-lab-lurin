@@ -372,7 +372,7 @@ def test_shared_api_quota_includes_existing_routes(db, quoter):
         assert 1 <= int(response.headers["Retry-After"]) <= 60
 
 
-def test_quote_history_filters_latest_matching_in_lima(db, quoter, users):
+def test_quote_history_filters_latest_matching_by_issue_date(db, quoter, users):
     data = payload(prepared(quoter))
     data["header"].update(
         customer="Cliente, Ejemplo",
@@ -387,21 +387,10 @@ def test_quote_history_filters_latest_matching_in_lima(db, quoter, users):
         post(quoter, "issue_quote", issue_payload(data, get_json(post(quoter, "calculate_quote", data))))
     )
     data.update(quote_id=first["quote_id"], previous_revision=1)
-    data["header"].update(contact="Luis Vera", valid_until="2027-01-10")
+    data["header"].update(contact="Luis Vera", issue_date="2026-12-05", valid_until="2027-01-10")
     second = get_json(
         post(quoter, "issue_quote", issue_payload(data, get_json(post(quoter, "calculate_quote", data))))
     )
-
-    # Seed timestamps on the two sides of Lima midnight without changing production immutability.
-    execute(db, "ALTER TABLE revisiones_cotizacion DISABLE TRIGGER revisiones_cotizacion_protegidas")
-    for issued, instant in ((first, "2026-12-05 04:59:59+00"), (second, "2026-12-05 05:00:00+00")):
-        execute(
-            db,
-            "UPDATE revisiones_cotizacion SET creado_en=CAST(:at AS timestamptz) WHERE id=:id",
-            at=instant,
-            id=issued["id"],
-        )
-    execute(db, "ALTER TABLE revisiones_cotizacion ENABLE TRIGGER revisiones_cotizacion_protegidas")
 
     def options(kind, q=""):
         return get_json(invoke("quote_filter_options", headers=quoter, params={"kind": kind, "q": q}))
@@ -422,6 +411,12 @@ def test_quote_history_filters_latest_matching_in_lima(db, quoter, users):
     assert earlier["document_id"] == first["id"] and earlier["valid_until"] == "2026-12-19"
     assert listing(contact=ana["id"], created_from="2026-12-05") == []
     assert listing(created_from="2026-12-05")[0]["document_id"] == second["id"]
+    assert listing(created_to="2026-12-04")[0]["document_id"] == first["id"]
+    # The search box is only for codes; names and states have their own filters.
+    assert listing(q=first["code"].lower())[0]["document_id"] == second["id"]
+    assert listing(q="Cliente, Ejemplo") == [] == listing(q="Luis Vera")
+    assert [r["approval_status"] for r in listing(approval_status="DIRECT")] == ["DIRECT"]
+    assert listing(approval_status="NONE") == []
     assert (
         invoke(
             "quote_history", headers=quoter, params={"created_from": "2026-12-05", "created_to": "2026-12-04"}

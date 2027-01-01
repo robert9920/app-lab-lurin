@@ -326,7 +326,11 @@ export default function ReceptionForm({ request, onDone }) {
       )}
       {progress && <p role="status">{progress}</p>}
       <div className="form-actions">
-        <span>{selected.length} muestras seleccionadas</span>
+        <span>
+          {selected.length === 1
+            ? "1 muestra seleccionada"
+            : selected.length + " muestras seleccionadas"}
+        </span>
         <Button variant="primary" busy={busy} disabled={!selected.length}>
           Guardar recepción
         </Button>

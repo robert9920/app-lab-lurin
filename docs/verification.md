@@ -1,5 +1,28 @@
 # Verificación del esquema 16
 
+## Ediciones de la solicitud y filtros
+
+En local, con PostgreSQL 17 aislado y datos ficticios. No cambia el esquema.
+
+- **Backend.** Pasaron 150 pruebas y Ruff. Las nuevas comprueban que el borrador no cuenta ediciones, que un guardado con varios cambios suma uno, que retirar y volver a solicitar suman y que la revisión y los comentarios no. También, que la búsqueda usa solo códigos, la fecha de emisión y los dos estados añadidos en Cotizaciones.
+- **Frontend.** Pasaron Prettier (JSX), ESLint, 38 pruebas y la compilación de Vite.
+- **Chrome con Playwright,** contra Functions con `lab_runtime`: 17 listas de seis usuarios, a 1440, 1100 y 390 px. Se usó cada filtro con opciones, se recargó la página y se limpió. Filas parejas, panel plegado en móvil y ninguna página desbordada. Los ensayos de las tarjetas de Inicio coinciden con los de Trabajo.
+- **Flujos completos.** Las 25 comprobaciones de crear, cotizar, aprobar, editar y administrar siguen correctas.
+- **Pendiente en el entorno real.** Publicar api y client juntos.
+
+## Diseño homogéneo
+
+En local, con PostgreSQL 17 aislado y datos ficticios. Solo cambia client: ni API, ni esquema, ni permisos.
+
+- **Medición antes y después.** Chrome recorrió 57 pantallas en cada tamaño (1440 y 390 px), con cliente, jefatura, técnico, Comercial y administración, incluido el ingreso. Los últimos retoques se volvieron a medir con cliente y Comercial.
+  - Títulos de sección: de 16 y 20 px a 20 px en todas. Margen de tarjeta: de 16 a 27 px a 24 px en escritorio y 18 px en móvil. Separación bajo el título: 12 px.
+  - Textos con contraste menor de 4,5:1: ninguno. Antes los había en pestañas, etiquetas, descripciones y mensajes sin datos.
+  - Las llamadas a la API de cada pantalla son idénticas y ninguna página se desborda a lo ancho.
+- **Mensajes sin datos.** Comprobados en Resumen, Recepción, Ensayos, Documentos e Historial.
+- **Flujos completos.** 25 comprobaciones correctas: crear, enviar, revisar, cotizar, aprobar, editar, nueva revisión con evidencia, usuarios, contraseñas y catálogo.
+- **Frontend.** Pasaron Prettier (JSX), ESLint, 37 pruebas y la compilación de Vite. El backend no cambió.
+- **Pendiente en el entorno real.** Publicar client.
+
 ## Confirmaciones de 3 segundos y cancelación de solicitudes
 
 En local, con PostgreSQL 17 aislado y datos ficticios. No cambia el esquema.

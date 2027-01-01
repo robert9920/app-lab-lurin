@@ -173,7 +173,7 @@ El backend lee la plantilla después de pulsar «Emitir PDF». Si devuelve «La 
 1. Respalda PostgreSQL. Confirma en pgAdmin que la conexión apunta a `lab_lc` para Azure o a `lab_lc_v3` en local y que la versión es 11.
 2. Ejecuta únicamente [SQL 10](../sql/10_mejoras_muestras.sql) como propietario. Comprobar que `SELECT max(version) FROM migraciones_esquema` devuelva 12. La migración sustituye el índice único de muestras y conserva sus datos.
 3. Publica `api` en Functions y `client` en App Service desde VS Code. En local reinicia ambos procesos. El backend ya incluye la base PDF corregida y usa el almacenamiento, la identidad y las variables actuales.
-4. Verifica que una cotización pueda encontrarse por contacto y fecha de generación en Lima, y que el PDF nuevo muestre las líneas alineadas. Confirma que se admita el mismo código de muestra en dos puntos y que el retiro de un ensayo rechazado deje su motivo visible en el historial. Conserva la migración anterior como paso previo si la base está en versión 10.
+4. Verifica que una cotización pueda encontrarse por contacto y fecha de emisión, y que el PDF nuevo muestre las líneas alineadas. Confirma que se admita el mismo código de muestra en dos puntos y que el retiro de un ensayo rechazado deje su motivo visible en el historial. Conserva la migración anterior como paso previo si la base está en versión 10.
 
 
 ## Actualizar de esquema 10 a 11

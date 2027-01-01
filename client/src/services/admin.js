@@ -14,6 +14,11 @@ export function adminPayload(type, form) {
   return payload;
 }
 
+const searched = {
+  users: ["name", "email"],
+  organizations: ["name", "tax_id"],
+  catalog: ["name", "code", "method"],
+};
 export function filterAdminRows(rows, filters, type) {
   const normalize = (text) =>
     text
@@ -24,7 +29,9 @@ export function filterAdminRows(rows, filters, type) {
   return rows.filter(
     (row) =>
       (!filters.name ||
-        normalize(row.name).includes(normalize(filters.name))) &&
+        searched[type].some((key) =>
+          normalize(row[key] || "").includes(normalize(filters.name.trim())),
+        )) &&
       (!filters.active || String(row.active) === filters.active) &&
       (type !== "users" ||
         ((!filters.organization ||

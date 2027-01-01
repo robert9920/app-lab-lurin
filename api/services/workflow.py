@@ -214,6 +214,8 @@ def state_reason_projection(db, tasks):
 
 
 CANCELLED_MESSAGE = "Solicitud cancelada: "
+EDITED_MESSAGE = "Solicitud actualizada; datos y ensayos declarados"
+ASSAYS_EDITED_MESSAGE = "Selección de ensayos actualizada; pendiente de aprobación"
 EDITABLE_STAGES = ("DRAFT", "WAITING_ASSAYS", "SUBMITTED", "OBSERVED", "APPROVED")
 WITHDRAWAL_STAGES = ("WAITING_ASSAYS", "SUBMITTED", "OBSERVED", "APPROVED")
 
@@ -280,6 +282,25 @@ def withdraw_assay(db, user, rid, task_id, version):
     touch(db, rid)
 
 
+def client_edits(db, rid):
+    """How many times the author changed the request after sending it, and when was the last one.
+
+    Every row written by one save shares its transaction timestamp, so each save counts once.
+    """
+    return one(
+        db,
+        """SELECT count(DISTINCT creado_en) count,max(creado_en) last_at FROM actividad
+        WHERE solicitud_id=:id AND tipo='EVENT'
+        AND id>coalesce((SELECT min(id) FROM actividad WHERE solicitud_id=:id AND tipo='EVENT'
+                         AND mensaje LIKE 'Solicitud enviada%'),0)
+        AND (detalle->>'action' IN ('withdraw','resubmit') OR mensaje=:assays
+             OR (mensaje=:edited AND detalle->>'from' IS DISTINCT FROM 'DRAFT'))""",
+        id=rid,
+        edited=EDITED_MESSAGE,
+        assays=ASSAYS_EDITED_MESSAGE,
+    )
+
+
 def detail(db, user, rid):
     r = request_access(db, user, rid)
     organization = one(db, "SELECT nombre,es_interna FROM empresas WHERE id=:id", id=r["organization_id"])
@@ -298,6 +319,7 @@ def detail(db, user, rid):
     r["can_observe"] = (
         r["request_status"] == "CREATED" and r["status"] == "SUBMITTED" and "QUOTER" in user["roles"]
     )
+    r["edits"] = client_edits(db, rid) if r["status"] != "DRAFT" else None
     r["can_delete_draft"] = (
         client_request(user, r) and r["status"] == "DRAFT" and r["request_status"] == "CREATED"
     )
@@ -734,7 +756,7 @@ def edit_request(db, user, rid, data):
     audit(
         db,
         user,
-        "Solicitud actualizada; datos y ensayos declarados",
+        EDITED_MESSAGE,
         rid,
         {"sample_edits": changes, "from": r["status"], "to": state},
         internal=False,
@@ -775,7 +797,7 @@ def edit_assays(db, user, rid, data):
             audit(
                 db,
                 user,
-                "Selección de ensayos actualizada; pendiente de aprobación",
+                ASSAYS_EDITED_MESSAGE,
                 rid,
                 {"sample_id": sample.sample_id, "assay_ids": sample.assay_ids},
                 internal=False,

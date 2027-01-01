@@ -603,3 +603,81 @@ def test_commercial_evidence_also_blocks_the_author(db, users, quoter):  # noqa:
     get_json(record(quoter, issued["quote_id"], item, pdf()))
     assert read(owner, rid)["cancel_blocked"]
     assert cancel(owner, rid, "Ya no lo necesito").status_code == 409
+
+
+def test_edits_count_only_the_author_after_sending(db, users, quoter):  # noqa: F811
+    owner = identity(db, users["cliente"])
+    data = declaration()
+    data["samples"][0]["assay_ids"] = catalog_ids(db, 2)
+    request = get_json(invoke("requests", "POST", data, headers=owner))
+    rid = request["id"]
+
+    def later():
+        # The whole test shares one transaction timestamp: move what is saved into the past.
+        execute(db, "ALTER TABLE actividad DISABLE TRIGGER actividad_inmutable")
+        execute(
+            db,
+            "UPDATE actividad SET creado_en=creado_en-interval '1 minute' WHERE solicitud_id=:id",
+            id=rid,
+        )
+        execute(db, "ALTER TABLE actividad ENABLE TRIGGER actividad_inmutable")
+
+    def save(**changes):
+        later()
+        current = read(owner, rid)
+        body = {**data, **changes, "version": current["version"]}
+        body.setdefault("samples", data["samples"])
+        body["samples"] = [
+            {**row, **({"id": current["samples"][i]["id"]} if i < len(current["samples"]) else {})}
+            for i, row in enumerate(body["samples"])
+        ]
+        return get_json(invoke("request_detail", "PUT", body, route={"rid": rid}, headers=owner))
+
+    assert request["edits"] is None and save(notes="Autoguardado")["edits"] is None
+    later()
+    action = {"version": read(owner, rid)["version"], "action": "submit"}
+    sent = get_json(invoke("actions", "POST", action, route={"rid": rid}, headers=owner))
+    assert sent["edits"] == {"count": 0, "last_at": None}
+
+    # One save counts once, although it adds a sample and withdraws an assay.
+    first, second = data["samples"][0], {**data["samples"][0], "client_code": "M-EXTRA"}
+    data["samples"] = [{**first, "assay_ids": first["assay_ids"][:1]}, second]
+    edited = save()
+    assert edited["edits"]["count"] == 1 and edited["edits"]["last_at"]
+
+    later()
+    commercial = identity(db, users["comercial"])
+    pending = [t for t in read(commercial, rid)["tasks"] if t["can_review"]]
+    decisions = [
+        {"task_id": t["id"], "decision": "REJECTED" if i else "APPROVED", "reason": "Dato" if i else ""}
+        for i, t in enumerate(pending)
+    ]
+    reviewed = get_json(review(commercial, edited, *decisions))
+    later()
+    comment = {"version": reviewed["version"], "body": "Recibido", "internal": False}
+    reviewed = get_json(invoke("comments", "POST", comment, route={"rid": rid}, headers=owner))
+    assert reviewed["edits"]["count"] == 1
+
+    later()
+    rejected = [d["task_id"] for d in decisions if d["decision"] == "REJECTED"]
+    assert len(rejected) == 2
+    again = {"version": reviewed["version"], "task_ids": rejected}
+    get_json(invoke("resubmit_assays", "POST", again, route={"rid": rid}, headers=owner))
+    assert read(owner, rid)["edits"]["count"] == 2
+    later()
+    version = {"version": read(owner, rid)["version"]}
+    route = {"rid": rid, "tid": rejected[0]}
+    get_json(invoke("withdraw_assay", "POST", version, route=route, headers=owner))
+    assert read(commercial, rid)["edits"]["count"] == 3
+
+
+def test_request_search_matches_only_the_code(db, users):
+    _, request = sent_request(db, users)
+    manager = identity(db, users["jefe"])
+
+    def found(q, **params):
+        listed = get_json(invoke("requests", headers=manager, params={"q": q, **params}))
+        return request["id"] in {r["id"] for r in listed["items"]}
+
+    assert found(request["code"]) and found(request["code"], view="reception")
+    assert not found(request["project_id"]) and not found(request["project_id"], view="reception")

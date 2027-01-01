@@ -22,6 +22,32 @@ describe("Administración sin membresías", () => {
       ).toEqual([]);
     }
   });
+  it("busca también por correo, RUC, código y norma", () => {
+    const rows = {
+      users: { name: "Ana", email: "ana@example.com", roles: [] },
+      organizations: { name: "Lara", tax_id: "20123456789" },
+      catalog: { name: "Humedad", code: "LC-002", method: "ASTM D2216" },
+    };
+    for (const [type, query] of [
+      ["users", "ANA@exa"],
+      ["organizations", "201234"],
+      ["catalog", "lc-002"],
+      ["catalog", " d2216 "],
+    ])
+      expect(filterAdminRows([rows[type]], { name: query }, type)).toHaveLength(
+        1,
+      );
+    expect(
+      filterAdminRows([rows.catalog], { name: "D9999" }, "catalog"),
+    ).toEqual([]);
+    expect(
+      filterAdminRows(
+        [{ name: "Sin RUC", tax_id: null }],
+        { name: "20" },
+        "organizations",
+      ),
+    ).toEqual([]);
+  });
   it("envía solo campos permitidos y conserva empresa y teléfono", () => {
     const p = adminPayload("users", {
       name: "Ana",
