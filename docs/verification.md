@@ -1,5 +1,15 @@
 # Verificación del esquema 16
 
+## Campos obligatorios
+
+En local, con PostgreSQL 17 aislado y datos ficticios. Solo cambia client: ni validaciones, ni API, ni esquema.
+
+- **Contra la API.** 86 comprobaciones. Quitar cada dato marcado se rechaza, o aparece en «Falta completar» al calcular una cotización, y enviar solo los marcados se acepta. «Categoría» es la excepción: la exige solo la pantalla.
+- **Chrome con Playwright.** En todos los formularios, a 1440 y 390 px, la marca coincide con la lista esperada y con lo que anuncia el control. Incluye los casos que dependen de otro dato: rol Cliente, condición de la muestra, acción elegida, rechazo, origen, partidas EXT, plazo sin sugerencia y excepción de precio.
+- **Flujos completos.** Las 25 comprobaciones de crear, cotizar, aprobar, editar y administrar siguen correctas.
+- **Frontend.** Pasaron Prettier (JSX), ESLint, 38 pruebas y la compilación de Vite.
+- **Pendiente en el entorno real.** Publicar client.
+
 ## Ediciones de la solicitud y filtros
 
 En local, con PostgreSQL 17 aislado y datos ficticios. No cambia el esquema.

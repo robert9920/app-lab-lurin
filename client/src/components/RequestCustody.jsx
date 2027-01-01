@@ -24,10 +24,7 @@ export function CustodyForm({ form, change }) {
         )}
         <div className="form-grid">
           {fields.map(([key, label, max, optional]) => (
-            <Field
-              label={label + (locked ? "" : optional ? " (opcional)" : " *")}
-              key={key}
-            >
+            <Field label={label} key={key}>
               {locked ? (
                 <input
                   className="locked-input"

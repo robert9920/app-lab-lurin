@@ -318,7 +318,7 @@ export default function WorkPanel({
                 : selected.length + " ensayos seleccionados"}
             </b>
             <div className="form-grid">
-              <Field label="Acción">
+              <Field label="Acción" required>
                 <select
                   value={effectiveAction}
                   onChange={(e) => setAction(e.target.value)}
@@ -340,7 +340,7 @@ export default function WorkPanel({
                 </select>
               </Field>
               {effectiveAction === "assign" && (
-                <Field label="Técnico">
+                <Field label="Técnico" required>
                   <select
                     value={tech}
                     onChange={(e) => setTech(e.target.value)}
@@ -373,7 +373,12 @@ export default function WorkPanel({
                 </Field>
               </div>
             )}
-            <Field label="Motivo / nota interna">
+            <Field
+              label="Motivo / nota interna"
+              required={["observe", "cancel", "resume"].includes(
+                effectiveAction,
+              )}
+            >
               <input
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}

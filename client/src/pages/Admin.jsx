@@ -17,6 +17,7 @@ import {
   Button,
   Field,
   FilterPanel,
+  RequiredMark,
   Modal,
   ErrorBox,
   Badge,
@@ -61,7 +62,7 @@ function TemporaryPassword({ value, change }) {
   }
   return (
     <div className="temporary-password">
-      <Field label="Contraseña temporal">
+      <Field label="Contraseña temporal" required>
         <input
           readOnly
           autoComplete="off"
@@ -518,18 +519,18 @@ export default function Admin({ catalogOnly = false }) {
         >
           <form className="modal-body" onSubmit={save}>
             {modal !== "password" &&
-              field("name", "Nombre *", { required: true })}
+              field("name", "Nombre", { required: true })}
             {modal === "users" && (
               <>
-                {field("email", "Correo electrónico *", {
+                {field("email", "Correo electrónico", {
                   type: "email",
                   required: true,
                 })}
-                {field("phone", "Teléfono (opcional)", {
+                {field("phone", "Teléfono", {
                   type: "tel",
                   max: 30,
                 })}
-                {field("job_title", "Cargo (opcional)", { max: 150 })}
+                {field("job_title", "Cargo", { max: 150 })}
                 <Field label="Empresa">
                   <select
                     value={form.organization_id || ""}
@@ -548,7 +549,10 @@ export default function Admin({ catalogOnly = false }) {
                   </select>
                 </Field>
                 <fieldset className="roles-field">
-                  <legend>Roles</legend>
+                  <legend>
+                    Roles
+                    <RequiredMark />
+                  </legend>
                   {["CLIENT", "TECH", "MANAGER", "ADMIN", "QUOTER"].map((r) => (
                     <label className="check-label" key={r}>
                       <input
@@ -577,7 +581,7 @@ export default function Admin({ catalogOnly = false }) {
             )}
             {modal === "organizations" && (
               <>
-                {field("tax_id", "RUC o identificación tributaria (opcional)", {
+                {field("tax_id", "RUC o identificación tributaria", {
                   max: 30,
                 })}
                 <label className="check-label">
@@ -597,10 +601,10 @@ export default function Admin({ catalogOnly = false }) {
             )}
             {modal === "catalog" && (
               <>
-                {field("code", "Código *", { required: true, max: 30 })}
-                {field("method", "Método (opcional)")}
-                {field("category", "Categoría *", { required: true, max: 100 })}
-                <Field label="Precio (USD) *">
+                {field("code", "Código", { required: true, max: 30 })}
+                {field("method", "Método")}
+                {field("category", "Categoría", { required: true, max: 100 })}
+                <Field label="Precio (USD)">
                   <input
                     type="number"
                     step="0.01"

@@ -61,15 +61,32 @@ export function Button({ children, variant = "", busy = false, ...props }) {
     </button>
   );
 }
-export function Field({ label, children, hint }) {
+// The control itself announces that it is required.
+export const RequiredMark = () => (
+  <span className="required-mark" aria-hidden="true">
+    {"\u00a0*"}
+  </span>
+);
+// The mark follows the control's own required rule. Pass required when the rule
+// lives in the API or in a disabled button instead of the control.
+export function Field({ label, children, hint, required = false }) {
   const generatedId = useId();
   const id = children?.props?.id || generatedId;
+  const marked = required || !!children?.props?.required;
   return (
     <div className="field">
       <label htmlFor={id}>
-        <span>{label}</span>
+        <span>
+          {label}
+          {marked && <RequiredMark />}
+        </span>
       </label>
-      {isValidElement(children) ? cloneElement(children, { id }) : children}
+      {isValidElement(children)
+        ? cloneElement(children, {
+            id,
+            ...(required ? { "aria-required": true } : {}),
+          })
+        : children}
       {hint && <small>{hint}</small>}
     </div>
   );

@@ -36,7 +36,7 @@ export default function ReportUpload({ request, onDone }) {
   return (
     <form onSubmit={submit} className="bulk-panel">
       <ErrorBox>{error}</ErrorBox>
-      <Field label="Cargar informe PDF (máximo 20 MB)">
+      <Field label="Cargar informe PDF (máximo 20 MB)" required>
         <FilePicker
           accept="application/pdf,.pdf"
           file={file}

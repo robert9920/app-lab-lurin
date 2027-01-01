@@ -16,6 +16,7 @@ export default function SearchSelect({
   multiple = false,
   placeholder = "Todos",
   disabled = false,
+  "aria-required": ariaRequired,
 }) {
   const generated = useId(),
     listId = generated + "-options",
@@ -153,6 +154,7 @@ export default function SearchSelect({
         id={id || generated}
         ref={input}
         role="combobox"
+        aria-required={ariaRequired}
         autoComplete="off"
         disabled={disabled}
         aria-expanded={open}

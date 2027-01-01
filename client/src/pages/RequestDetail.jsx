@@ -449,10 +449,11 @@ export default function RequestDetail() {
                     {r.can_cancel && (
                       <>
                         <Field
+                          required
                           label={
                             r.can_observe
-                              ? "Motivo de observación o cancelación *"
-                              : "Motivo de cancelación *"
+                              ? "Motivo de observación o cancelación"
+                              : "Motivo de cancelación"
                           }
                         >
                           <input

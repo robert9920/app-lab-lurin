@@ -2,7 +2,7 @@ import { useState } from "react";
 import useErrorNotice from "../hooks/useErrorNotice";
 import { api, messageOf } from "../services/api";
 import { notifySuccess } from "../services/notices";
-import { Modal, Button, ErrorBox } from "./ui";
+import { Modal, Button, ErrorBox, RequiredMark } from "./ui";
 
 export default function AssaysReview({ request, onDone, onClose }) {
   const tasks = request.tasks.filter((t) => t.can_review);
@@ -152,23 +152,29 @@ export default function AssaysReview({ request, onDone, onClose }) {
                     </select>
                   </td>
                   <td>
-                    <textarea
-                      disabled={busy || !decisions[t.id]?.decision}
-                      aria-invalid={
-                        attempted &&
-                        decisions[t.id]?.decision === "REJECTED" &&
-                        !decisions[t.id]?.reason?.trim()
-                      }
-                      aria-label={`Motivo · ${t.sample_code} · ${t.name || t.assay_name}`}
-                      maxLength={3000}
-                      placeholder={
-                        decisions[t.id]?.decision === "REJECTED"
-                          ? "Obligatorio al rechazar"
-                          : "Opcional"
-                      }
-                      value={decisions[t.id]?.reason || ""}
-                      onChange={(e) => update(t.id, "reason", e.target.value)}
-                    />
+                    <div className="marked-control">
+                      <textarea
+                        aria-required={decisions[t.id]?.decision === "REJECTED"}
+                        disabled={busy || !decisions[t.id]?.decision}
+                        aria-invalid={
+                          attempted &&
+                          decisions[t.id]?.decision === "REJECTED" &&
+                          !decisions[t.id]?.reason?.trim()
+                        }
+                        aria-label={`Motivo · ${t.sample_code} · ${t.name || t.assay_name}`}
+                        maxLength={3000}
+                        placeholder={
+                          decisions[t.id]?.decision === "REJECTED"
+                            ? "Obligatorio al rechazar"
+                            : ""
+                        }
+                        value={decisions[t.id]?.reason || ""}
+                        onChange={(e) => update(t.id, "reason", e.target.value)}
+                      />{" "}
+                      {decisions[t.id]?.decision === "REJECTED" && (
+                        <RequiredMark />
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

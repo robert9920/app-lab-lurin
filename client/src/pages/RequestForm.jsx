@@ -30,6 +30,7 @@ import {
   Empty,
   ErrorBox,
   Loading,
+  RequiredMark,
 } from "../components/ui";
 import {
   ChainAttachment,
@@ -56,10 +57,10 @@ import {
 
 const columns = [
   ["borehole", "Calicata / sondaje"],
-  ["client_code", "Muestra *"],
+  ["client_code", "Muestra"],
   ["depth_from", "Prof. inicial (m)"],
   ["depth_to", "Prof. final (m)"],
-  ["material", "Tipo de muestra *"],
+  ["material", "Tipo de muestra"],
   ["sampled_date", "Fecha muestreo"],
   ["sampled_time", "Hora (Lima)"],
   ["quantity", "Recipientes"],
@@ -67,6 +68,7 @@ const columns = [
   ["easting", "Coordenadas Este"],
   ["northing", "Coordenadas Norte"],
 ];
+const requiredColumns = ["client_code", "material"];
 const numbers = [
   "depth_from",
   "depth_to",
@@ -748,14 +750,14 @@ function RequestFormEditor({ id }) {
                   }}
                 />
               ) : null}
-              <Field label="Fecha objetivo entrega resultados (opcional)">
+              <Field label="Fecha objetivo entrega resultados">
                 <input
                   type="date"
                   value={form.target_date}
                   onChange={(e) => change("target_date", e.target.value)}
                 />
               </Field>
-              <Field label="Fecha estimada arribo muestra (opcional)">
+              <Field label="Fecha estimada arribo muestra">
                 <input
                   type="date"
                   value={form.estimated_arrival_date}
@@ -778,7 +780,7 @@ function RequestFormEditor({ id }) {
                 ["province", "Provincia"],
                 ["department", "Departamento"],
               ].map(([k, l]) => (
-                <Field key={k} label={l + " *"}>
+                <Field key={k} label={l}>
                   <input
                     required
                     maxLength={100}
@@ -788,7 +790,7 @@ function RequestFormEditor({ id }) {
                 </Field>
               ))}
             </div>
-            <Field label="Indicaciones generales (opcional)">
+            <Field label="Indicaciones generales">
               <textarea
                 maxLength={5000}
                 value={form.notes}
@@ -856,6 +858,7 @@ function RequestFormEditor({ id }) {
                     {columns.map(([k, l], index) => (
                       <th key={k} style={colStyle(k, index + 1)}>
                         {l}
+                        {requiredColumns.includes(k) && <RequiredMark />}
                         {resizer(k, l)}
                       </th>
                     ))}
@@ -947,7 +950,7 @@ function RequestFormEditor({ id }) {
                             aria-label={l + " · fila " + (i + 1)}
                             aria-invalid={showErrors && !!errors[i][k]}
                             readOnly={!!s.received_at}
-                            required={["client_code", "material"].includes(k)}
+                            required={requiredColumns.includes(k)}
                             type={
                               k === "sampled_date"
                                 ? "date"

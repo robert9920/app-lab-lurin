@@ -1,6 +1,6 @@
 import useErrorNotice from "../hooks/useErrorNotice";
 import { useEffect, useId, useState } from "react";
-import { Loading, ErrorBox } from "./ui";
+import { Loading, ErrorBox, RequiredMark } from "./ui";
 import { api, messageOf } from "../services/api";
 
 export default function ProjectSelect({
@@ -69,7 +69,10 @@ export default function ProjectSelect({
   }
   return (
     <div className="field project-select">
-      <label htmlFor={id}>Proyecto *</label>
+      <label htmlFor={id}>
+        Proyecto
+        <RequiredMark />
+      </label>
       <input
         id={id}
         role="combobox"

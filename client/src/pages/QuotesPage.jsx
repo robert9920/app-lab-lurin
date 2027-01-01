@@ -13,6 +13,7 @@ import {
   ErrorBox,
   Field,
   FilterPanel,
+  RequiredMark,
   Loading,
   PageHead,
   BackLink,
@@ -382,12 +383,13 @@ function ApprovalForm({ quote, revision, onDone }) {
       </p>
       <ErrorBox>{error}</ErrorBox>
       <form className="custody-file" onSubmit={save}>
-        <FilePicker
-          label="Elegir evidencia"
-          accept="application/pdf,image/jpeg,image/png,image/webp"
-          file={file}
-          onSelect={setFile}
-        />
+        <Field label="Evidencia" required>
+          <FilePicker
+            accept="application/pdf,image/jpeg,image/png,image/webp"
+            file={file}
+            onSelect={setFile}
+          />
+        </Field>
         {file && <strong>{file.name}</strong>}
         <Button variant="primary" busy={busy} disabled={!file}>
           Registrar aprobación
@@ -713,7 +715,7 @@ function NewQuote() {
       <section className="card form-card">
         <ErrorBox>{error}</ErrorBox>
         <div className="quote-fields">
-          <Field label="Origen">
+          <Field label="Origen" required>
             <select
               value={mode}
               onChange={(e) => setMode(e.target.value)}
@@ -724,7 +726,7 @@ function NewQuote() {
             </select>
           </Field>
           {mode === "request" && (
-            <Field label="Solicitud con ensayos aprobados">
+            <Field label="Solicitud con ensayos aprobados" required>
               <SearchSelect
                 value={request}
                 onChange={setRequest}
@@ -921,6 +923,17 @@ function Editor({ prepared, catalog }) {
         .map((task) => task.sample_id),
     ),
   );
+  // Without any known duration the calculation cannot suggest the declared term.
+  const suggestsDays = view
+    ? view.estimated_days != null
+    : lines.some(
+        (line) =>
+          Number(
+            line.source === "EXT"
+              ? line.max_days
+              : index.get(line.catalog_id)?.max_days,
+          ) > 0,
+      );
 
   function invalidate() {
     setView(null);
@@ -1093,7 +1106,7 @@ function Editor({ prepared, catalog }) {
             </div>
             <div className="quote-fields">
               {headerFields.map(([k, label, type, limit]) => (
-                <Field label={label} key={k}>
+                <Field label={label} key={k} required={k === "customer"}>
                   <input
                     type={type}
                     value={header[k] ?? ""}
@@ -1257,7 +1270,7 @@ function Editor({ prepared, catalog }) {
                   <thead>
                     <tr>
                       <th>Ensayo o servicio</th>
-                      <th>Cantidad</th>
+                      <th>Cantidad </th>
                       <th>Descuento (%)</th>
                       <th>Precio unitario</th>
                       <th>Importe</th>
@@ -1335,23 +1348,26 @@ function Editor({ prepared, catalog }) {
                             {line.source === "APPROVED" ? (
                               line.task_ids.length
                             ) : (
-                              <input
-                                aria-label={"Cantidad partida " + (i + 1)}
-                                type="number"
-                                min={line.source === "EXT" ? "0" : "1"}
-                                max="100000"
-                                step="1"
-                                required={line.source !== "EXT"}
-                                value={line.quantity ?? ""}
-                                disabled={!!busy}
-                                onChange={(e) =>
-                                  changeLine(
-                                    line.key,
-                                    "quantity",
-                                    e.target.value,
-                                  )
-                                }
-                              />
+                              <div className="marked-control">
+                                <input
+                                  aria-label={"Cantidad partida " + (i + 1)}
+                                  type="number"
+                                  min={line.source === "EXT" ? "0" : "1"}
+                                  max="100000"
+                                  step="1"
+                                  required={line.source !== "EXT"}
+                                  value={line.quantity ?? ""}
+                                  disabled={!!busy}
+                                  onChange={(e) =>
+                                    changeLine(
+                                      line.key,
+                                      "quantity",
+                                      e.target.value,
+                                    )
+                                  }
+                                />
+                                {line.source === "CATALOG" && <RequiredMark />}
+                              </div>
                             )}
                           </td>
                           <td>
@@ -1418,7 +1434,7 @@ function Editor({ prepared, catalog }) {
               <h2>Muestras y plazo</h2>
             </div>
             <div className="quote-fields">
-              <Field label="N° de muestras">
+              <Field label="N° de muestras" required={!samples.size}>
                 <input
                   type="number"
                   min="1"
@@ -1432,7 +1448,7 @@ function Editor({ prepared, catalog }) {
                   onChange={(e) => changeHeader("sample_count", e.target.value)}
                 />
               </Field>
-              <Field label="Masa mínima seca por muestra (kg)">
+              <Field label="Masa mínima seca por muestra (kg)" required>
                 <input
                   type="number"
                   min="0.1"
@@ -1445,7 +1461,10 @@ function Editor({ prepared, catalog }) {
                   }
                 />
               </Field>
-              <Field label="Plazo declarado al cliente (días hábiles)">
+              <Field
+                label="Plazo declarado al cliente (días hábiles)"
+                required={!suggestsDays}
+              >
                 <input
                   type="number"
                   min="1"
@@ -1533,7 +1552,7 @@ function Editor({ prepared, catalog }) {
                 )}
                 {view.needs_exception && (
                   <div className="quote-exception">
-                    <Field label="Motivo de la excepción de precio">
+                    <Field label="Motivo de la excepción de precio" required>
                       <textarea
                         maxLength={2000}
                         value={reason}
@@ -1547,11 +1566,15 @@ function Editor({ prepared, catalog }) {
                     <label className="check-label">
                       <input
                         type="checkbox"
+                        aria-required
                         checked={confirmed}
                         disabled={!!busy}
                         onChange={(e) => setConfirmed(e.target.checked)}
                       />
-                      Confirmo la excepción de descuento o precio piso.
+                      <span>
+                        Confirmo la excepción de descuento o precio piso.
+                        <RequiredMark />
+                      </span>
                     </label>
                   </div>
                 )}

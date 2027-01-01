@@ -474,18 +474,18 @@ Escala central: --text-brand = 11px; --text-tiny = 12px; --text-small = 13px; --
 | `.workspace footer` | General | `--text-tiny` | 12px | [2267](client/src/styles.css#L2267) |
 | `.table-scroll thead th` | General | `--text-control` | 14px | [2393](client/src/styles.css#L2393) |
 | `.external-service` | General | `--text-small` | 13px | [2429](client/src/styles.css#L2429) |
-| `.loading-state` | General | `--text-control` | 14px | [2477](client/src/styles.css#L2477) |
-| `.select-clear` | General | `--text-heading` | 20px | [2510](client/src/styles.css#L2510) |
-| `.select-popover [role="option"]` | General | `--text-control` | 14px | [2530](client/src/styles.css#L2530) |
-| `.select-popover p` | General | `--text-small` | 13px | [2546](client/src/styles.css#L2546) |
-| `.work-hint` | General | `--text-control` | 14px | [2587](client/src/styles.css#L2587) |
-| `.numeric-buttons button` | General | `--text-control` | 14px | [2663](client/src/styles.css#L2663) |
-| `.card > h3` | General | `--text-heading` | 20px | [3020](client/src/styles.css#L3020) |
-| `.income-months strong` | General | `--text-small` | 13px | [3037](client/src/styles.css#L3037) |
-| `.photo-sample dt` | General | `--text-small` | 13px | [3143](client/src/styles.css#L3143) |
-| `.sample-toolbar` | General | `--text-control` | 14px | [3218](client/src/styles.css#L3218) |
-| `.quote-flag` | General | `--text-small` | 13px | [3320](client/src/styles.css#L3320) |
-| `.password-rules li` | General | `--text-control` | 14px | [3349](client/src/styles.css#L3349) |
+| `.loading-state` | General | `--text-control` | 14px | [2484](client/src/styles.css#L2484) |
+| `.select-clear` | General | `--text-heading` | 20px | [2517](client/src/styles.css#L2517) |
+| `.select-popover [role="option"]` | General | `--text-control` | 14px | [2537](client/src/styles.css#L2537) |
+| `.select-popover p` | General | `--text-small` | 13px | [2553](client/src/styles.css#L2553) |
+| `.work-hint` | General | `--text-control` | 14px | [2594](client/src/styles.css#L2594) |
+| `.numeric-buttons button` | General | `--text-control` | 14px | [2670](client/src/styles.css#L2670) |
+| `.card > h3` | General | `--text-heading` | 20px | [3027](client/src/styles.css#L3027) |
+| `.income-months strong` | General | `--text-small` | 13px | [3044](client/src/styles.css#L3044) |
+| `.photo-sample dt` | General | `--text-small` | 13px | [3150](client/src/styles.css#L3150) |
+| `.sample-toolbar` | General | `--text-control` | 14px | [3225](client/src/styles.css#L3225) |
+| `.quote-flag` | General | `--text-small` | 13px | [3334](client/src/styles.css#L3334) |
+| `.password-rules li` | General | `--text-control` | 14px | [3363](client/src/styles.css#L3363) |
 
 Regenerar este inventario después de cambiar CSS: `node scripts/export_typography.mjs` (requiere las dependencias instaladas de client). Las fuentes del PDF son independientes: `api/services/documents.py`, función `render_labels`; no se cambian con el CSS web.
 <!-- TYPOGRAPHY:END -->

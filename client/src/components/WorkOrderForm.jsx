@@ -52,7 +52,7 @@ export default function WorkOrderForm({ request, onDone }) {
       ) : (
         <form onSubmit={save}>
           <div className="form-grid">
-            <Field label="Código OT *">
+            <Field label="Código OT">
               <input
                 required
                 maxLength={60}
@@ -61,7 +61,7 @@ export default function WorkOrderForm({ request, onDone }) {
               />
             </Field>
             {request.codigo_ot && (
-              <Field label="Motivo de la corrección *">
+              <Field label="Motivo de la corrección">
                 <input
                   required
                   maxLength={3000}

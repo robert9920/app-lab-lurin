@@ -2459,6 +2459,13 @@ body.resizing-columns {
 .field label {
   margin-bottom: 7px;
 }
+.required-mark {
+  color: var(--brand);
+}
+.marked-control {
+  display: flex;
+  gap: 4px;
+}
 .btn {
   display: inline-flex;
   align-items: center;
@@ -3255,6 +3262,13 @@ fieldset.request-form {
   overflow-wrap: anywhere;
 }
 .custody-file .file-picker { max-width:100%; width: 11rem; }
+form.custody-file { align-items: flex-end; }
+form.custody-file > .field { margin: 0; }
+form.custody-file > strong {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
 .request-form .origin-label + p { margin-bottom: .6rem; }
 .request-form > form > .service-heading + .form-grid {align-items:start;}
 .custody-summary {

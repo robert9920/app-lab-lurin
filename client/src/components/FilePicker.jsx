@@ -5,11 +5,13 @@ export default function FilePicker({
   file,
   onSelect,
   disabled,
+  "aria-required": ariaRequired,
 }) {
   return (
     <input
       id={id}
       aria-label={label}
+      aria-required={ariaRequired}
       className="file-picker"
       type="file"
       accept={accept}

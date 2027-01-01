@@ -148,7 +148,7 @@ export default function ReceptionForm({ request, onDone }) {
               onChange={(e) => setAt(e.target.value)}
             />
           </Field>
-          <Field label="Código de recepción común (opcional)">
+          <Field label="Código de recepción común">
             <input
               maxLength={60}
               value={receiptCode}
@@ -240,7 +240,7 @@ export default function ReceptionForm({ request, onDone }) {
                       placeholder="M-26-024-001"
                     />
                   </Field>
-                  <Field label="Recipientes recibidos (opcional)">
+                  <Field label="Recipientes recibidos">
                     <NumericInput
                       integer
                       increment={1}
@@ -254,7 +254,7 @@ export default function ReceptionForm({ request, onDone }) {
                       placeholder="Desconocida"
                     />
                   </Field>
-                  <Field label="Peso recibido (kg, opcional)">
+                  <Field label="Peso recibido (kg)">
                     <NumericInput
                       increment={0.1}
                       type="number"
@@ -267,7 +267,7 @@ export default function ReceptionForm({ request, onDone }) {
                       placeholder="Desconocido"
                     />
                   </Field>
-                  <Field label="Condición">
+                  <Field label="Condición" required>
                     <select
                       value={s.condition}
                       onChange={(e) =>
